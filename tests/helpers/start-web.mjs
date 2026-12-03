@@ -24,15 +24,15 @@ try {
   run(wrangler, "d1", "migrations", "apply", "DB", "--local", "-c", "apps/api/wrangler.jsonc", "--persist-to", state);
   run("scripts/seed-local.mjs");
 
-  // Keep the isolated creation tests usable after the real festival ends.
-  if (new Date().toISOString().slice(0, 10) >= festival.endDate) {
+  // Test fixtures always include both a past slot and a future slot.
+  {
     const platform = await getPlatformProxy({
       configPath: resolve("apps/api/wrangler.jsonc"), persist: { path: join(state, "v3") }, remoteBindings: false,
     });
     try {
       const day = (offset) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
-      const start = day(-1);
-      const end = day(6);
+      const start = day(-5);
+      const end = day(2);
       await platform.env.DB.prepare(`UPDATE festivals SET start_date = ?1, end_date = ?2,
         config_json = json_set(config_json, '$.startDate', ?1, '$.endDate', ?2)
         WHERE site_id = ?3 AND festival_key = ?4 AND year = ?5 AND version = ?6

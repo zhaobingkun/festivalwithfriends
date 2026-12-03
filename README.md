@@ -63,3 +63,18 @@ pnpm commercial:local read --kind feature --site new-year --feature theme.midnig
 本地首页、`/create`、`/themes` 和 `/c/[slug]` 已对接 D1。创建成功页分别提供公开链接和私有恢复链接。已创建日历还可通过 `/manage/[slug]` 查看主人信息并轮换恢复链接。恢复页会从地址栏移除恢复令牌片段，再经同源流程提交。
 
 D3 包含 3 套主题和 10 种礼盒预览。活动版本 2 引用这些资源。所有 WebP 及站点图标为本项目原创，由 `scripts/generate-festival-art.py` 使用 Pillow 本地渲染，产物签入仓库。素材生成脚本仅用于创作和复现，常规构建及运行直接读取静态产物。
+
+## D4 送礼、拆礼与举报
+
+从公开日历的空格进入送礼页，选择包装、祝福和署名方式。写作提示来自 `configs/gifts/wishes.en.json`。礼盒的素材与动画跟随创建时的节日版本。赠送由 D1 原子检查占格、每位访客的活动配额、暂停、截止和匿名规则。同一个幂等键与请求内容可安全重试。
+
+主人通过 `/manage/[slug]` 打开到期祝福、编辑设置、暂停赠送、删除祝福或日历。删除礼物会释放格子，已使用的访客额度保留。公开日历可提交日历级举报，主人可在阅读祝福后提交礼物级举报。
+
+具有本地数据与 shell 权限的操作者可以审查举报、隐藏指定礼物或驳回。对日历级举报执行 `hide` 时须提供同一本日历内的礼物 ID。对礼物级举报默认使用该举报关联的礼物。队列列表只显示基本信息，审查及处理均留审计记录。
+
+```sh
+pnpm reports:local list --site new-year
+pnpm reports:local review --site new-year --report REPORT_ID --actor OPERATOR
+pnpm reports:local hide --site new-year --report REPORT_ID --gift GIFT_ID --actor OPERATOR
+pnpm reports:local dismiss --site new-year --report REPORT_ID --actor OPERATOR
+```

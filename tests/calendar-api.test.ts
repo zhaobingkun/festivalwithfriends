@@ -1,8 +1,9 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { api } from "../apps/api/src/app";
-import { hash, nowSeconds } from "../apps/api/src/security";
+import { hash, nowSeconds, opaqueToken } from "../apps/api/src/security";
 import { DisabledPaymentProvider, resolveMonetization } from "../packages/monetization/src/index";
 import { readCommercialConfig, updateCommercialConfig } from "../packages/monetization/src/admin";
+import { moderateReport } from "../packages/database/src/moderation";
 import { localDatabase } from "./helpers/local-db";
 
 type Created = { slug: string; shareUrl: string; manageUrl: string; recoveryUrl: string };
@@ -53,21 +54,20 @@ beforeAll(async () => {
 afterAll(async () => dispose?.());
 
 function request(path: string, options: {
-  payload?: unknown; cookies?: string; key?: string; crossSite?: boolean; originHeader?: string;
+  method?: string; payload?: unknown; cookies?: string; key?: string; crossSite?: boolean; originHeader?: string;
   clientIp?: string; environment?: string; testPayments?: boolean;
 } = {}) {
   const requestOrigin = options.crossSite ? otherOrigin : origin;
   const headers = new Headers({
     "CF-Connecting-IP": options.clientIp ?? `192.0.2.${++ip}`,
   });
-  if (options.payload !== undefined) {
-    headers.set("Origin", options.originHeader ?? requestOrigin);
-    headers.set("Content-Type", "application/json");
-  }
+  const method = options.method ?? (options.payload === undefined ? "GET" : "POST");
+  if (!["GET", "HEAD"].includes(method)) headers.set("Origin", options.originHeader ?? requestOrigin);
+  if (options.payload !== undefined) headers.set("Content-Type", "application/json");
   if (options.cookies) headers.set("Cookie", options.cookies);
   if (options.key) headers.set("Idempotency-Key", options.key);
   return api.fetch(new Request(`${requestOrigin}/api/v1${path}`, {
-    method: options.payload === undefined ? "GET" : "POST",
+    method,
     body: options.payload === undefined ? undefined : JSON.stringify(options.payload),
     headers,
   }), {
@@ -304,5 +304,238 @@ describe("D2 commercial policy and local operations", () => {
       action: "update", actor: "operator", testPaid: false, input: "FREE",
     })).rejects.toThrow(/FOREIGN KEY/);
     expect(await readCommercialConfig(db, { ...mode, festivalId: "site-b-festival" })).toBeNull();
+  });
+});
+
+async function giftCalendar() {
+  const calendar = await create(input, crypto.randomUUID());
+  const base = `/calendars/${calendar.data.slug}`;
+  const publicResponse = await request(base);
+  const { data } = await publicResponse.json<{ data: PublicCalendar }>();
+  const id = (await db.prepare("SELECT id FROM calendars WHERE slug = ?").bind(calendar.data.slug).first<string>("id"))!;
+  return { ...calendar, id, base, slots: data.slots };
+}
+
+function visitor() {
+  return `__Host-ff_visitor=${opaqueToken(16)}`;
+}
+const signedWish = { senderName: "A friend", anonymous: false, message: "A private wish 🎁", giftType: "star" };
+function send(base: string, slotId: string, cookie = visitor(), key = crypto.randomUUID(), fields = {}) {
+  return request(`${base}/gifts`, { payload: { ...signedWish, slotId, ...fields }, cookies: cookie, key });
+}
+function eventCount(event: string) {
+  return db.prepare("SELECT COALESCE(SUM(count), 0) AS value FROM daily_stats WHERE site_id = ? AND event_name = ?")
+    .bind(siteId, event).first<number>("value");
+}
+async function expectCode(response: Response, status: number, code: string) {
+  expect(response.status).toBe(status);
+  expect((await response.json<ErrorResponse>()).error.code).toBe(code);
+}
+
+describe("D4 gift and management API on local D1", () => {
+  it("allows only one of 20 concurrent requests to fill a slot", async () => {
+    const calendar = await giftCalendar();
+    const before = await eventCount("gift_sent");
+    const responses = await Promise.all(Array.from({ length: 20 }, () => send(calendar.base, calendar.slots[0].id)));
+    expect(responses.filter((result) => result.status === 201)).toHaveLength(1);
+    await Promise.all(responses.filter((result) => result.status !== 201)
+      .map((result) => expectCode(result, 409, "SLOT_TAKEN")));
+    expect(await eventCount("gift_sent")).toBe(before! + 1);
+  });
+
+  it("limits parallel sends to three per visitor and preserves usage after deletion", async () => {
+    const calendar = await giftCalendar();
+    const session = visitor();
+    const spots = calendar.slots.slice(0, 4);
+    const results = await Promise.all(spots.map(({ id }) => send(calendar.base, id, session)));
+    const created = results.findIndex(({ status }) => status === 201);
+    expect(results.filter(({ status }) => status === 201)).toHaveLength(3);
+    await expectCode(results.find(({ status }) => status !== 201)!, 429, "GIFT_LIMIT");
+    const slot = spots[created].id;
+    const remove = await request(`${calendar.base}/slots/${slot}/gift`, { method: "DELETE", cookies: calendar.cookie });
+    expect(remove.status).toBe(200);
+    await expectCode(await send(calendar.base, slot, session), 429, "GIFT_LIMIT");
+    expect((await send(calendar.base, slot)).status).toBe(201);
+    expect(await db.prepare("SELECT used FROM gift_quotas WHERE calendar_id = ? ORDER BY used DESC")
+      .bind(calendar.id).first("used")).toBe(3);
+  });
+
+  it("replays identical receipts and rejects reuse with different input", async () => {
+    const calendar = await giftCalendar();
+    const before = await eventCount("gift_sent");
+    const key = crypto.randomUUID();
+    const cookie = visitor();
+    const results = await Promise.all(Array.from({ length: 6 }, () => send(calendar.base, calendar.slots[0].id, cookie, key)));
+    expect(results.map(({ status }) => status).sort()).toEqual([200, 200, 200, 200, 200, 201]);
+    const receipts = await Promise.all(results.map((result) => result.json()));
+    for (const receipt of receipts) expect(receipt).toEqual(receipts[0]);
+    await expectCode(await send(calendar.base, calendar.slots[1].id, cookie, key), 409, "IDEMPOTENCY_CONFLICT");
+    expect(await eventCount("gift_sent")).toBe(before! + 1);
+    expect(await db.prepare("SELECT used FROM gift_quotas WHERE calendar_id = ?").bind(calendar.id).first("used")).toBe(1);
+  });
+
+  it("keeps wishes private before unlocking, enforces the exact boundary and records one first open", async () => {
+    const calendar = await giftCalendar();
+    const { id: slotId } = calendar.slots[0];
+    const slotPath = `${calendar.base}/slots/${slotId}`;
+    const manage = `/manage/${calendar.data.slug}`;
+    const before = await eventCount("gift_opened");
+    const unlockAt = nowSeconds() + 5;
+    await db.prepare("UPDATE calendar_slots SET unlock_at = ? WHERE id = ?").bind(unlockAt, slotId).run();
+    expect((await send(calendar.base, slotId)).status).toBe(201);
+
+    for (const path of [calendar.base, `${calendar.base}/slots`, manage]) {
+      const read = await request(path, { cookies: calendar.cookie });
+      const text = await read.text();
+      expect(read.status).toBe(200);
+      expect(read.headers.get("cache-control")).toBe("private, no-store");
+      expect(text).not.toContain(signedWish.message);
+      expect(text).not.toContain(signedWish.senderName);
+      expect(text).not.toContain("senderName");
+      expect(text).not.toContain("token");
+    }
+    const open = (options = {}) => request(`${slotPath}/open`, { method: "POST", ...options });
+    await expectCode(await open(), 401, "AUTH_REQUIRED");
+    await expectCode(await open({ cookies: calendar.cookie, crossSite: true }), 404, "NOT_FOUND");
+    await expectCode(await request(manage), 401, "AUTH_REQUIRED");
+    await expectCode(await request(calendar.base, { method: "DELETE" }), 401, "AUTH_REQUIRED");
+    await expectCode(await request(`${slotPath}/gift`, { method: "DELETE" }), 401, "AUTH_REQUIRED");
+    await expectCode(await request(calendar.base, { method: "PATCH", payload: { title: "Tampered" } }), 401, "AUTH_REQUIRED");
+
+    const clock = vi.spyOn(Date, "now");
+    try {
+      clock.mockReturnValue((unlockAt - 1) * 1000);
+      await expectCode(await open({ cookies: calendar.cookie }), 403, "GIFT_LOCKED");
+      expect(await eventCount("gift_opened")).toBe(before);
+      clock.mockReturnValue(unlockAt * 1000);
+      const opened = await Promise.all(Array.from({ length: 6 }, () => open({ cookies: calendar.cookie })));
+      expect(opened.map(({ status }) => status)).toEqual(Array(6).fill(200));
+      const results = await Promise.all(opened.map((response) => response.json<{
+        data: { openedAt: number; firstOpen: boolean; message: string; senderName: string };
+      }>()));
+      expect(results.filter(({ data }) => data.firstOpen)).toHaveLength(1);
+      for (const { data } of results) expect(data).toMatchObject({ openedAt: unlockAt, message: signedWish.message, senderName: signedWish.senderName });
+      clock.mockReturnValue((unlockAt + 10) * 1000);
+      const repeated = await open({ cookies: calendar.cookie });
+      expect(await repeated.json()).toMatchObject({ data: { openedAt: unlockAt, firstOpen: false } });
+      expect(await eventCount("gift_opened")).toBe(before! + 1);
+      expect(await (await request(calendar.base)).text()).not.toContain(signedWish.message);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("updates allowed fields, enforces anonymous, time and pause policies, and cascades calendar deletion", async () => {
+    const calendar = await giftCalendar();
+    const { id: slotId } = calendar.slots[0];
+    const patch = (payload: object) => request(calendar.base, { method: "PATCH", payload, cookies: calendar.cookie });
+    await expectCode(await patch({ timezone: "UTC" }), 400, "INVALID_INPUT");
+    const edited = await patch({ title: "Updated countdown", nickname: "Updated name", description: "Private edit", allowAnonymous: false, themeId: testTheme });
+    expect(edited.status).toBe(200);
+    expect(await edited.json()).toMatchObject({ data: { calendar: { title: "Updated countdown", allowAnonymous: false } } });
+    await expectCode(await send(calendar.base, slotId, visitor(), crypto.randomUUID(), { anonymous: true }), 403, "FORBIDDEN");
+    expect((await patch({ status: "paused" })).status).toBe(200);
+    await expectCode(await send(calendar.base, slotId), 409, "CALENDAR_PAUSED");
+    expect((await patch({ status: "active", allowAnonymous: true })).status).toBe(200);
+    const anonymous = await send(calendar.base, slotId, visitor(), crypto.randomUUID(), { anonymous: true, message: "🎁".repeat(500) });
+    expect(anonymous.status).toBe(201);
+    const stored = await db.prepare("SELECT is_anonymous AS anonymous, sender_name AS name FROM gifts WHERE slot_id = ?").bind(slotId).first();
+    expect(stored).toEqual({ anonymous: 1, name: null });
+    await db.prepare("UPDATE calendars SET closes_at = unixepoch() WHERE id = ?").bind(calendar.id).run();
+    await expectCode(await send(calendar.base, calendar.slots[1].id), 410, "CALENDAR_CLOSED");
+    expect((await request("/reports", { payload: { slug: calendar.data.slug, reason: "Synthetic test report" } })).status).toBe(201);
+
+    const deleted = await request(calendar.base, { method: "DELETE", cookies: calendar.cookie });
+    expect(deleted.status).toBe(200);
+    await expectCode(await request(calendar.base), 404, "NOT_FOUND");
+    for (const table of ["calendar_slots", "calendar_access", "reports", "gift_quotas"]) {
+      expect(await db.prepare(`SELECT COUNT(*) AS value FROM ${table} WHERE calendar_id = ?`).bind(calendar.id).first("value")).toBe(0);
+    }
+    expect(await db.prepare("SELECT COUNT(*) AS value FROM gifts WHERE slot_id = ?").bind(slotId).first("value")).toBe(0);
+    expect(await db.prepare("SELECT COUNT(*) AS value FROM idempotency_keys WHERE resource_id = ? OR scope = ?")
+      .bind(calendar.id, `gift:${calendar.id}`).first("value")).toBe(0);
+  });
+
+  it("restricts gift reports and records local review and hide actions without copying private content", async () => {
+    const calendar = await giftCalendar();
+    const other = await giftCalendar();
+    const slotId = calendar.slots[0].id;
+    const response = await send(calendar.base, slotId);
+    const { data: { giftId } } = await response.json<{ data: { giftId: string } }>();
+    const otherGift = await send(other.base, other.slots[0].id);
+    const otherId = (await otherGift.json<{ data: { giftId: string } }>()).data.giftId;
+
+    const submit = (slug: string, id?: string, cookies?: string) => request("/reports", {
+      payload: { slug, giftId: id, reason: "Synthetic moderation concern" }, cookies,
+    });
+    await expectCode(await submit(calendar.data.slug, giftId), 401, "AUTH_REQUIRED");
+    await expectCode(await submit(calendar.data.slug, otherId, calendar.cookie), 404, "NOT_FOUND");
+    expect((await submit(calendar.data.slug, giftId, calendar.cookie)).status).toBe(201);
+    const publicReport = await submit(calendar.data.slug);
+    expect(publicReport.status).toBe(201);
+    const { data: { reportId } } = await publicReport.json<{ data: { reportId: string } }>();
+    const base = { siteId, reportId, actor: "test-operator" };
+    await expect(moderateReport(db, { ...base, siteId: "site-b", action: "review" })).rejects.toThrow("Report not found");
+    const reviewed = await moderateReport(db, { ...base, action: "review" });
+    expect(reviewed).toMatchObject({ id: reportId, reason: "Synthetic moderation concern", gifts: [{ giftId, visibility: "visible" }] });
+    expect(JSON.stringify(reviewed)).not.toContain(signedWish.message);
+    await expect(moderateReport(db, { ...base, giftId: otherId, action: "hide" })).rejects.toThrow("gift does not belong");
+    await expect(moderateReport(db, { ...base, giftId, action: "hide" })).resolves.toMatchObject({ status: "resolved" });
+    await expect(moderateReport(db, { ...base, action: "dismiss" })).rejects.toThrow("already handled");
+    await db.prepare("UPDATE calendar_slots SET unlock_at = 0 WHERE id = ?").bind(slotId).run();
+    await expectCode(await request(`${calendar.base}/slots/${slotId}/open`, { method: "POST", cookies: calendar.cookie }), 404, "NOT_FOUND");
+    const { results: audit } = await db.prepare("SELECT action, after_json FROM audit_logs WHERE target_key = ? ORDER BY action")
+      .bind(`report:${reportId}`).all<{ action: string; after_json: string }>();
+    expect(audit.map(({ action }) => action)).toEqual(["hide", "review"]);
+    expect(JSON.stringify(audit)).not.toContain("Synthetic moderation concern");
+  });
+
+  it("checks wrapping policy for new gifts and preserves reading of an existing wish", async () => {
+    const calendar = await giftCalendar();
+    const { id: slotId } = calendar.slots[0];
+    const { id: newSlot } = calendar.slots[1];
+    expect((await send(calendar.base, slotId)).status).toBe(201);
+    await expectCode(await send(calendar.base, newSlot, visitor(), crypto.randomUUID(), { giftType: "unavailable-wrap" }),
+      400, "INVALID_INPUT");
+    const change = {
+      target: { kind: "feature", siteId, featureKey: "gift.star" }, action: "update", actor: "test-operator",
+      expectedVersion: 0, testPaid: false,
+      input: { enabled: false, accessMode: "free", currency: "USD", priceMinor: 0, productKey: null },
+    } as const;
+    const policy = await updateCommercialConfig(db, change);
+    try {
+      const options = await request(`${calendar.base}/gift-options`);
+      expect(await options.json()).toMatchObject({ data: { items: [] } });
+      await expectCode(await send(calendar.base, newSlot), 403, "FEATURE_DISABLED");
+      await db.prepare("UPDATE calendar_slots SET unlock_at = 0 WHERE id = ?").bind(slotId).run();
+      const opened = await request(`${calendar.base}/slots/${slotId}/open`, { method: "POST", cookies: calendar.cookie });
+      expect(opened.status).toBe(200);
+      expect(await opened.json()).toMatchObject({ data: { message: signedWish.message } });
+    } finally {
+      await updateCommercialConfig(db, {
+        ...change, action: "rollback", expectedVersion: policy.version, auditId: policy.auditId,
+      });
+    }
+  });
+
+  it("rolls back gift, quota and statistics when the receipt write fails", async () => {
+    const calendar = await giftCalendar();
+    const { id: slotId } = calendar.slots[0];
+    const before = await eventCount("gift_sent");
+    const key = crypto.randomUUID();
+    const cookie = visitor();
+    await db.prepare(`
+      CREATE TRIGGER test_receipt_failure BEFORE INSERT ON idempotency_keys
+      WHEN NEW.scope LIKE 'gift:%' BEGIN SELECT RAISE(ABORT, 'test only'); END
+    `).run();
+    try {
+      await expectCode(await send(calendar.base, slotId, cookie, key), 503, "SERVICE_UNAVAILABLE");
+      expect(await db.prepare("SELECT id FROM gifts WHERE slot_id = ?").bind(slotId).first()).toBeNull();
+      expect(await db.prepare("SELECT used FROM gift_quotas WHERE calendar_id = ?").bind(calendar.id).first()).toBeNull();
+      expect(await eventCount("gift_sent")).toBe(before);
+    } finally {
+      await db.prepare("DROP TRIGGER test_receipt_failure").run();
+    }
+    expect((await send(calendar.base, slotId, cookie, key)).status).toBe(201);
   });
 });

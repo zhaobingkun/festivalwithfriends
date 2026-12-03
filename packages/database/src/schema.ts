@@ -215,7 +215,7 @@ export const auditLogs = sqliteTable("audit_logs", {
   id: text().notNull().primaryKey(),
   siteId: text("site_id").notNull().references(() => sites.id),
   actorId: text("actor_id").notNull(),
-  action: text({ enum: ["update", "rollback"] }).notNull(),
+  action: text({ enum: ["update", "rollback", "review", "hide", "dismiss"] }).notNull(),
   targetKey: text("target_key").notNull(),
   beforeJson: text("before_json"),
   afterJson: text("after_json").notNull(),

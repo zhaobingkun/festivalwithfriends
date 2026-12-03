@@ -273,6 +273,74 @@ input:user-invalid, textarea:user-invalid { border-color: #ffaaad; }
   .footer-layout { flex-wrap: wrap; padding-block: .85rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  html { scroll-behavior: auto; }
   .button-primary:hover:not(:disabled) { translate: none; }
+}
+
+.gift-compose {
+  display: grid; grid-template-columns: minmax(0, .96fr) minmax(0, 1.04fr);
+  gap: clamp(1rem, 3vw, 2rem); align-items: start; border: 0; min-width: 0; padding: 0; margin: 0;
+}
+.wrapping-options legend { font-family: var(--display); font-size: 1.5rem; }
+.gift-choice-grid { display: grid; gap: .55rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.2rem), 1fr)); margin-top: .55rem; }
+.gift-choice {
+  display: grid; justify-items: center; gap: .35rem; text-align: center; cursor: pointer; padding: .65rem;
+  border: 1px solid var(--line); border-radius: .65rem; background: var(--panel); font-size: .9rem;
+}
+.gift-choice input { justify-self: start; }
+.gift-choice:has(input:checked) { border-color: var(--gold); background: #24273a; }
+.gift-choice:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
+.gift-choice img { object-fit: contain; }
+.gift-submit { grid-column: 1 / -1; display: grid; justify-items: start; gap: .6rem; }
+.wish-prompts summary, .report-panel summary { cursor: pointer; padding-block: .6rem; color: var(--gold); }
+.wish-prompts button { display: flex; min-height: 44px; }
+.gift-confirmation { background: var(--panel); border: 1px solid var(--line); padding: clamp(1.3rem, 4vw, 3rem); border-radius: 1rem; }
+.owner-layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 1rem; align-items: start; }
+.owner-settings h2, .owner-wishes h2 { font-size: clamp(1.5rem, 3vw, 2rem); }
+.owner-controls { border-block: 1px solid var(--line); padding-block: .75rem; display: grid; gap: .55rem; }
+.owner-controls .button { justify-self: start; }
+.owner-slot-list { list-style: none; padding: 0; margin: 0; }
+.owner-slot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .3rem .55rem; padding-block: .65rem; border-top: 1px solid var(--line); }
+.owner-slot time { font-weight: 700; }
+.owner-slot p { font-size: .82rem; }
+.owner-slot[data-state="available"] p { color: var(--gold); }
+.owner-slot-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
+.owner-slot-actions .button { padding-inline: .6rem; }
+.delete-link { color: #ffc4c4; min-height: 44px; justify-self: start; }
+.report-panel { margin-top: .9rem; }
+.report-panel form { display: grid; gap: .6rem; max-width: 30rem; padding-block: .5rem; }
+.report-panel form button { justify-self: start; }
+.wish-dialog {
+  width: min(calc(100% - 2rem), 32rem); max-height: calc(100dvh - 2rem); margin: auto;
+  padding: clamp(1rem, 4vw, 1.75rem); border: 1px solid #846b4a; border-radius: 1rem;
+  background: #161e35; color: var(--paper); box-shadow: 0 1.3rem 5rem #060a18b0;
+}
+.wish-dialog:modal { overscroll-behavior: contain; }
+.wish-dialog::backdrop { background: #080d20cc; }
+.wish-dialog h2 { font-size: clamp(1.6rem, 4vw, 2.1rem); margin-bottom: .65rem; }
+.dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .55rem; margin-top: 1rem; }
+.button-danger { background: #732b43; color: #fff; border-color: #c9778a; }
+.button-danger:hover:not(:disabled) { background: #8c3d55; }
+.opened-artwork { display: block; margin: .3rem auto .85rem; object-fit: contain; }
+.wish-body { color: var(--paper); white-space: pre-wrap; overflow-wrap: anywhere; }
+.wish-sender { margin-top: .65rem; font-size: .9rem; }
+.gift-reveal { display: grid; place-items: center; height: 3.5rem; }
+.gift-effect { display: block; color: var(--gold); font-size: 3rem; line-height: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .gift-effect--fireworks { animation: fireworks 1s ease-out both; }
+  .gift-effect--confetti { animation: confetti 1s ease-out both; color: #fa9baf; }
+  .gift-effect--sparkles { animation: sparkles 1s ease-out both; }
+  .gift-effect--hearts { animation: hearts 1s ease-out both; color: #fa9baf; }
+  .gift-effect--snow { animation: snow 1s linear both; color: #d4efff; }
+  @keyframes fireworks { from { opacity: 0; transform: scale(.2); } 45% { opacity: 1; } to { opacity: 0; transform: scale(1.7); } }
+  @keyframes confetti { from { opacity: 0; transform: translateY(-1rem) rotate(-55deg); } 45% { opacity: 1; } to { opacity: 0; transform: translateY(1rem) rotate(75deg); } }
+  @keyframes sparkles { from, to { opacity: 0; transform: scale(.7); } 36%, 65% { opacity: 1; transform: scale(1.2); } }
+  @keyframes hearts { from { opacity: 0; transform: translateY(.7rem) scale(.7); } 42% { opacity: 1; } to { opacity: 0; transform: translateY(-.7rem) scale(1.35); } }
+  @keyframes snow { from { opacity: 0; transform: translate(-.6rem, -.8rem); } 50% { opacity: 1; } to { opacity: 0; transform: translate(.6rem, .8rem); } }
+}
+@media (max-width: 48rem) { .gift-compose, .owner-layout { grid-template-columns: 1fr; } }
+@media (max-width: 26rem) {
+  .gift-choice-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .gift-choice { padding: .4rem; font-size: .8rem; }
+  .gift-choice img { max-width: 3.3rem; }
 }

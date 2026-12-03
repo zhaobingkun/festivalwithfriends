@@ -35,15 +35,21 @@ export function ensureVisitor(context: Context<ApiEnv>) {
   return token;
 }
 
-export async function enforceLimit(context: Context<ApiEnv>, action: "create" | "recover") {
+const limits = {
+  create: { window: 3600, limit: 10 },
+  recover: { window: 900, limit: 5 },
+  gift: { window: 3600, limit: 30 },
+  report: { window: 3600, limit: 10 },
+};
+
+export async function enforceLimit(context: Context<ApiEnv>, action: keyof typeof limits) {
   const { DB, RATE_LIMIT_HMAC_KEY, APP_ENV } = context.env;
   const ip = context.req.header("CF-Connecting-IP") ?? (APP_ENV === "development" ? "loopback" : undefined);
   if (!RATE_LIMIT_HMAC_KEY || !ip) {
     throw new ApiError(503, "SERVICE_UNAVAILABLE", "Please try again shortly.");
   }
   const now = nowSeconds();
-  const window = action === "create" ? 3600 : 900;
-  const limit = action === "create" ? 10 : 5;
+  const { window, limit } = limits[action];
   const end = now - (now % window) + window;
   const encoder = new TextEncoder();
   const key = await crypto.subtle.importKey(

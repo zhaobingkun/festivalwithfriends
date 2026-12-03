@@ -29,3 +29,8 @@ export async function errorMessage(response: Response) {
   const reply: { error?: { message?: string } } | undefined = await response.json().catch(() => undefined);
   return reply?.error?.message ?? "The service is temporarily unavailable. Try again in a moment.";
 }
+
+export async function formRequestKey(seed: string, payload: unknown) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([seed, payload])));
+  return Array.from(new Uint8Array(digest), (item) => item.toString(16).padStart(2, "0")).join("");
+}

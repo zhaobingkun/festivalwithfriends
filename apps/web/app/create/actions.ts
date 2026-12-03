@@ -1,6 +1,6 @@
 "use server";
 
-import { errorMessage, saveApiCookies, submitApi, textField } from "../../lib/action-support";
+import { errorMessage, formRequestKey, saveApiCookies, submitApi, textField } from "../../lib/action-support";
 
 export type CreateResult = {
   slug: string;
@@ -29,8 +29,7 @@ export async function createCalendar(_previous: CreateState, data: FormData): Pr
   if (!/^[a-f0-9-]{36}$/.test(seed)) return { values, error: "Reload this page and try again." };
 
   try {
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([seed, input])));
-    const key = Array.from(new Uint8Array(digest), (item) => item.toString(16).padStart(2, "0")).join("");
+    const key = await formRequestKey(seed, input);
     const response = await submitApi("/api/v1/calendars", input, key);
     if (!response.ok) return { values, error: await errorMessage(response) };
     const { data: result }: { data: CreateResult } = await response.json();

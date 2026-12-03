@@ -45,8 +45,31 @@ export type PublicCalendar = {
 };
 
 export type OwnerCalendar = {
-  calendar: Omit<PublicCalendar, "slots"> & { description: string; timezone: string };
-  slots: (Slot & { unlockAt: number; opened: boolean })[];
+  calendar: Omit<PublicCalendar, "slots"> & { description: string; timezone: string; allowAnonymous: boolean };
+  themes: Theme[];
+  slots: OwnerSlot[];
+};
+
+export type OwnerSlot = Slot & {
+  unlockAt: number;
+  opened: boolean;
+  state: "empty" | "locked" | "available" | "opened" | "hidden";
+};
+
+export type GiftOptions = {
+  allowAnonymous: boolean;
+  maxMessageLength: number;
+  items: { key: string; artwork: GiftArtwork | null }[];
+};
+
+export type OpenedGift = {
+  giftId: string;
+  message: string;
+  senderName: string | null;
+  anonymous: boolean;
+  giftType: string;
+  firstOpen: boolean;
+  artwork: GiftArtwork | null;
 };
 
 const dateLabel = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });

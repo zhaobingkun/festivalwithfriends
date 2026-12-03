@@ -2,7 +2,7 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { calendarSchedule, normalizeTimezone } from "@festival/calendar-engine";
 import { configKey } from "@festival/festival-config";
-import { calendarInfo, getCalendar, getSlots, publicSlot, sessionIsValid } from "../calendar-store";
+import { calendarInfo, getCalendar, getSlots, ownerCalendarInfo, publicSlot, requireOwner, sessionIsValid, findStoredFestival } from "../calendar-store";
 import { getCatalog } from "../catalog";
 import { ApiError, invalidInput, notFound, readJson, type ApiEnv } from "../http";
 import { getMonetization } from "../monetization";
@@ -150,15 +150,22 @@ calendarRoutes.get("/calendars/:slug/slots", async (context) => {
 
 calendarRoutes.get("/manage/:slug", async (context) => {
   const db = context.env.DB;
-  const slug = context.req.param("slug");
-  const calendar = await getCalendar(db, context.get("site").id, slug);
-  if (!await sessionIsValid(db, calendar.id, await readSession(context, slug), nowSeconds())) {
-    throw new ApiError(401, "AUTH_REQUIRED", "Sign in with your calendar recovery link.");
-  }
-  const [info, slots] = await Promise.all([calendarInfo(db, calendar), getSlots(db, calendar.id)]);
+  const { calendar } = await requireOwner(context, context.req.param("slug"));
+  const [info, slots, config, catalog, commercial] = await Promise.all([
+    ownerCalendarInfo(db, calendar), getSlots(db, calendar.id), findStoredFestival(db, calendar),
+    getCatalog(db, calendar.siteId, context.get("site").siteKey),
+    getMonetization(context.env, calendar.siteId, calendar.festivalId),
+  ]);
+  const themes = catalog.themes.filter(({ row, public: theme }) => row.id === calendar.themeId ||
+    (config?.themeKeys.includes(theme.id) && commercial.checkFeature(`theme.${theme.id}`).allowed));
+  const now = nowSeconds();
   return context.json({ data: {
-    calendar: { ...info, description: calendar.description, timezone: calendar.timezone,
-      allowAnonymous: calendar.allowAnonymous, closesAt: calendar.closesAt },
-    slots: slots.map((slot) => ({ ...publicSlot(slot), unlockAt: slot.unlockAt, opened: slot.openedAt !== null })),
+    calendar: info,
+    themes: themes.map((theme) => theme.public),
+    slots: slots.map((slot) => ({
+      ...publicSlot(slot), unlockAt: slot.unlockAt, opened: slot.openedAt !== null,
+      state: !slot.presentGiftId ? "empty" : slot.moderationStatus === "hidden" ? "hidden" :
+        slot.unlockAt > now ? "locked" : slot.openedAt === null ? "available" : "opened",
+    })),
   } });
 });

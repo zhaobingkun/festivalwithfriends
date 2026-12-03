@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CalendarBoard } from "../../../components/calendar-board";
+import { CopyField } from "../../../components/copy-field";
 import { formatDate, type OwnerCalendar } from "../../../lib/catalog";
 import { siteApi } from "../../../lib/server-api";
+import { OwnerEditor } from "./owner-editor";
+import { OwnerGifts } from "./owner-gifts";
 import { RotationForm } from "./rotation-form";
 
 export const metadata: Metadata = { title: "Manage Your Calendar", robots: { index: false, follow: false }, referrer: "no-referrer" };
@@ -17,7 +20,9 @@ export default async function ManagePage({ params }: { params: Promise<{ slug: s
     <Link className="button button-primary" href="/recover">Recover calendar</Link>
   </main>;
   if (!response.ok) throw new Error("The calendar could not be loaded.");
-  const { data: { calendar, slots } }: { data: OwnerCalendar } = await response.json();
+  const { data: { calendar, slots, themes } }: { data: OwnerCalendar } = await response.json();
+
+  const origin = (await headers()).get("x-festival-origin");
 
   return <main id="main-content" className="shell interior shared-calendar">
     <div className="interior-heading">
@@ -26,8 +31,11 @@ export default async function ManagePage({ params }: { params: Promise<{ slug: s
       <p>{formatDate(calendar.dates.startDate)} – {formatDate(calendar.dates.endDate)} · {calendar.timezone.replaceAll("_", " ")}</p>
       {calendar.description && <p className="private-description">{calendar.description}</p>}
     </div>
-    <CalendarBoard title={calendar.theme?.name ?? "Your calendar"} subtitle="Calendar days"
-      slots={slots} theme={calendar.theme} variant="public" />
+    <div className="owner-layout">
+      <OwnerGifts slug={calendar.slug} slots={slots} />
+      <OwnerEditor calendar={calendar} themes={themes} />
+    </div>
+    {origin && <CopyField label="Public calendar link" value={`${origin}/c/${calendar.slug}`} />}
     <div className="shared-footer"><Link className="button button-secondary" href={`/c/${calendar.slug}`}>Open public calendar</Link></div>
     <RotationForm slug={calendar.slug} />
   </main>;

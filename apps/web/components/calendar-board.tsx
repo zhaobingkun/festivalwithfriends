@@ -41,7 +41,7 @@ export function CalendarBoard({ title, subtitle, slots, theme, artwork = [], pub
             </>;
             return <li key={slot.id} className={`calendar-window${slot.filled ? " is-filled" : ""}`}>
               {publicSlug && !slot.filled
-                ? <Link href={`/c/${publicSlug}/gift/${slot.id}`} aria-label={`Preview gift for ${date}`} className="window-content window-link">{inside}</Link>
+                ? <Link href={`/c/${publicSlug}/gift/${slot.id}`} aria-label={`Send a wish for ${date}`} className="window-content window-link">{inside}</Link>
                 : <div className="window-content">{inside}</div>}
             </li>;
           })}

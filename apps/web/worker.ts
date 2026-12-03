@@ -49,8 +49,9 @@ export default {
     const privacy = new Headers(result.headers);
     privacy.set("Cache-Control", "private, no-store");
     privacy.set("X-Robots-Tag", "noindex");
-    // Native same-origin creation posts need an Origin header. Recovery keeps its dedicated privacy policy.
-    privacy.set("Referrer-Policy", url.pathname === "/create" ? "same-origin" : "no-referrer");
+    // Native form posts need an Origin header. Recovery keeps its dedicated privacy policy.
+    const nativeForm = url.pathname === "/create" || /^\/c\/[^/]+\/gift\/[^/]+$/.test(url.pathname);
+    privacy.set("Referrer-Policy", nativeForm ? "same-origin" : "no-referrer");
     return new Response(result.body, { status: result.status, statusText: result.statusText, headers: privacy });
   },
 } satisfies ExportedHandler<WebEnv>;

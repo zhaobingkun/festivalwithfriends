@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CalendarBoard } from "../../../components/calendar-board";
+import { ReportForm } from "../../../components/report-form";
 import { formatDate, type PublicCalendar } from "../../../lib/catalog";
 import { siteApi } from "../../../lib/server-api";
 
@@ -28,6 +29,7 @@ export default async function SharedCalendarPage({ params }: { params: Promise<{
     {!calendar.closed && calendar.status === "paused" && <p className="public-notice">New wishes are paused for this calendar.</p>}
     <CalendarBoard title={calendar.theme?.name ?? "Shared calendar"} subtitle="Calendar days"
       slots={calendar.slots} theme={calendar.theme} variant="public" publicSlug={!calendar.closed && calendar.status === "active" ? calendar.slug : undefined} />
+    <ReportForm slug={calendar.slug} />
     <div className="shared-footer"><Link className="button button-primary" href="/create">Create your own calendar <span aria-hidden="true">↗</span></Link></div>
   </main>;
 }
