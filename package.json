@@ -1,0 +1,10 @@
+{
+  "name": "festival-with-friends",
+  "version": "0.0.0",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=24.23.0 <25",
+    "pnpm": "11.25.0"
+  }
+}
