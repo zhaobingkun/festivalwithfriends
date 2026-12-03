@@ -1,0 +1,10 @@
+{
+  "siteKey": "new-year",
+  "themeKey": "midnight-gold",
+  "name": "Midnight Gold",
+  "colors": {
+    "background": "#0D1635",
+    "accent": "#F4CC73",
+    "text": "#FFF5DA"
+  }
+}

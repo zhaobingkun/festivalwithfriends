@@ -1,0 +1,160 @@
+import { sql } from "drizzle-orm";
+import {
+  check, foreignKey, index, integer, primaryKey, sqliteTable, text, unique, uniqueIndex,
+} from "drizzle-orm/sqlite-core";
+
+export const sites = sqliteTable("sites", {
+  id: text().notNull().primaryKey(),
+  siteKey: text("site_key").notNull().unique(),
+  name: text().notNull(),
+  locale: text().notNull().default("en"),
+  active: integer({ mode: "boolean" }).notNull().default(true),
+  configJson: text("config_json").notNull().default("{}"),
+});
+
+export const siteDomains = sqliteTable("site_domains", {
+  hostname: text().notNull().primaryKey(),
+  siteId: text("site_id").notNull().references(() => sites.id),
+  isPrimary: integer("is_primary", { mode: "boolean" }).notNull().default(false),
+}, (table) => [
+  uniqueIndex("site_domains_primary").on(table.siteId).where(sql`${table.isPrimary} = 1`),
+]);
+
+export const festivals = sqliteTable("festivals", {
+  id: text().notNull().primaryKey(),
+  siteId: text("site_id").notNull().references(() => sites.id),
+  festivalKey: text("festival_key").notNull(),
+  year: integer().notNull(),
+  version: integer().notNull(),
+  startDate: text("start_date").notNull(),
+  endDate: text("end_date").notNull(),
+  unlockMode: text("unlock_mode", { enum: ["daily", "festival_day"] }).notNull(),
+  configJson: text("config_json").notNull(),
+}, (table) => [
+  unique("festivals_site_version").on(table.siteId, table.festivalKey, table.year, table.version),
+  unique("festivals_site_id").on(table.siteId, table.id),
+  check("festivals_positive_version", sql`${table.version} > 0`),
+  check("festivals_unlock_mode", sql`${table.unlockMode} in ('daily', 'festival_day')`),
+]);
+
+export const themes = sqliteTable("themes", {
+  id: text().notNull().primaryKey(),
+  siteId: text("site_id").notNull().references(() => sites.id),
+  themeKey: text("theme_key").notNull(),
+  configJson: text("config_json").notNull(),
+}, (table) => [
+  unique("themes_site_key").on(table.siteId, table.themeKey),
+  unique("themes_site_id").on(table.siteId, table.id),
+]);
+
+export const calendars = sqliteTable("calendars", {
+  id: text().notNull().primaryKey(),
+  siteId: text("site_id").notNull().references(() => sites.id),
+  festivalId: text("festival_id").notNull(),
+  themeId: text("theme_id").notNull(),
+  slug: text().notNull().unique(),
+  nickname: text().notNull(),
+  title: text().notNull(),
+  description: text().notNull().default(""),
+  timezone: text().notNull(),
+  startDate: text("start_date").notNull(),
+  endDate: text("end_date").notNull(),
+  unlockMode: text("unlock_mode", { enum: ["daily", "festival_day"] }).notNull(),
+  maxGiftsPerVisitor: integer("max_gifts_per_visitor").notNull(),
+  closesAt: integer("closes_at").notNull(),
+  allowAnonymous: integer("allow_anonymous", { mode: "boolean" }).notNull().default(true),
+  status: text({ enum: ["active", "paused", "disabled"] }).notNull().default("active"),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+}, (table) => [
+  foreignKey({ columns: [table.siteId, table.festivalId], foreignColumns: [festivals.siteId, festivals.id] }),
+  foreignKey({ columns: [table.siteId, table.themeId], foreignColumns: [themes.siteId, themes.id] }),
+  index("calendars_site_created").on(table.siteId, table.createdAt),
+  check("calendars_status", sql`${table.status} in ('active', 'paused', 'disabled')`),
+  check("calendars_unlock_mode", sql`${table.unlockMode} in ('daily', 'festival_day')`),
+  check("calendars_positive_quota", sql`${table.maxGiftsPerVisitor} > 0`),
+]);
+
+export const calendarSlots = sqliteTable("calendar_slots", {
+  id: text().notNull().primaryKey(),
+  calendarId: text("calendar_id").notNull().references(() => calendars.id, { onDelete: "cascade" }),
+  slotNo: integer("slot_no").notNull(),
+  localDate: text("local_date").notNull(),
+  unlockAt: integer("unlock_at").notNull(),
+}, (table) => [
+  unique("calendar_slots_number").on(table.calendarId, table.slotNo),
+]);
+
+export const gifts = sqliteTable("gifts", {
+  id: text().notNull().primaryKey(),
+  slotId: text("slot_id").notNull().unique().references(() => calendarSlots.id, { onDelete: "cascade" }),
+  visitorHash: text("visitor_hash").notNull(),
+  senderName: text("sender_name"),
+  isAnonymous: integer("is_anonymous", { mode: "boolean" }).notNull(),
+  message: text().notNull(),
+  giftType: text("gift_type").notNull(),
+  moderationStatus: text("moderation_status", { enum: ["visible", "hidden"] }).notNull().default("visible"),
+  openedAt: integer("opened_at"),
+  createdAt: integer("created_at").notNull(),
+}, (table) => [
+  check("gifts_moderation_status", sql`${table.moderationStatus} in ('visible', 'hidden')`),
+  check("gifts_sender",
+    sql`(${table.isAnonymous} = 1 and ${table.senderName} is null)
+      or (${table.isAnonymous} = 0 and ${table.senderName} is not null)`),
+]);
+
+export const giftQuotas = sqliteTable("gift_quotas", {
+  calendarId: text("calendar_id").notNull().references(() => calendars.id, { onDelete: "cascade" }),
+  visitorHash: text("visitor_hash").notNull(),
+  used: integer().notNull().default(0),
+}, (table) => [
+  primaryKey({ columns: [table.calendarId, table.visitorHash] }),
+  check("gift_quotas_nonnegative", sql`${table.used} >= 0`),
+]);
+
+export const calendarAccess = sqliteTable("calendar_access", {
+  id: text().notNull().primaryKey(),
+  calendarId: text("calendar_id").notNull().references(() => calendars.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  kind: text({ enum: ["recovery", "session"] }).notNull(),
+  expiresAt: integer("expires_at"),
+  revokedAt: integer("revoked_at"),
+  createdAt: integer("created_at").notNull(),
+}, (table) => [
+  index("access_calendar").on(table.calendarId),
+  check("calendar_access_kind", sql`${table.kind} in ('recovery', 'session')`),
+]);
+
+export const reports = sqliteTable("reports", {
+  id: text().notNull().primaryKey(),
+  calendarId: text("calendar_id").notNull().references(() => calendars.id, { onDelete: "cascade" }),
+  giftId: text("gift_id").references(() => gifts.id, { onDelete: "set null" }),
+  reason: text().notNull(),
+  status: text().notNull().default("pending"),
+  createdAt: integer("created_at").notNull(),
+}, (table) => [
+  index("reports_status").on(table.status, table.createdAt),
+  index("reports_calendar").on(table.calendarId),
+  index("reports_gift").on(table.giftId),
+]);
+
+export const dailyStats = sqliteTable("daily_stats", {
+  siteId: text("site_id").notNull().references(() => sites.id),
+  day: text().notNull(),
+  eventName: text("event_name").notNull(),
+  count: integer().notNull().default(0),
+}, (table) => [
+  primaryKey({ columns: [table.siteId, table.day, table.eventName] }),
+]);
+
+export const idempotencyKeys = sqliteTable("idempotency_keys", {
+  siteId: text("site_id").notNull().references(() => sites.id),
+  scope: text().notNull(),
+  keyHash: text("key_hash").notNull(),
+  requestHash: text("request_hash").notNull(),
+  resourceId: text("resource_id").notNull(),
+  createdAt: integer("created_at").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.siteId, table.scope, table.keyHash] }),
+  index("idempotency_keys_created").on(table.createdAt),
+]);

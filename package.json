@@ -6,5 +6,29 @@
   "engines": {
     "node": ">=24.23.0 <25",
     "pnpm": "11.25.0"
-  }
+  },
+  "scripts": {
+    "dev": "pnpm build && pnpm preview:local",
+    "preview:local": "wrangler dev --local -c apps/web/wrangler.jsonc -c apps/api/wrangler.jsonc --persist-to .wrangler/state",
+    "lint": "eslint .",
+    "typecheck": "pnpm types:workers && tsc --noEmit && pnpm --filter @festival/web typecheck",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "build": "pnpm --filter @festival/web build:worker",
+    "types:workers": "wrangler types .wrangler/runtime.d.ts --include-env=false -c apps/api/wrangler.jsonc",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local -c apps/api/wrangler.jsonc --persist-to .wrangler/state",
+    "db:seed:local": "node scripts/seed-local.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/node": "24.10.1",
+    "drizzle-kit": "0.31.11",
+    "eslint": "10.16.0",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2",
+    "wrangler": "4.170.0"
+  },
+  "type": "module"
 }

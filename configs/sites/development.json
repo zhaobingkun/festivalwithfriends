@@ -1,0 +1,14 @@
+[
+  {
+    "siteKey": "new-year",
+    "name": "New Year With Friends",
+    "locale": "en",
+    "hostnames": ["new-year.festival.test", "localhost", "127.0.0.1"]
+  },
+  {
+    "siteKey": "valentine",
+    "name": "Valentine With Friends",
+    "locale": "en",
+    "hostnames": ["valentine.festival.test"]
+  }
+]

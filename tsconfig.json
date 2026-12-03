@@ -1,0 +1,20 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": [
+      "ES2022"
+    ],
+    "types": [
+      "node"
+    ]
+  },
+  "include": [
+    ".wrangler/runtime.d.ts",
+    "apps/web/worker.ts",
+    "apps/api/src/**/*.ts",
+    "packages/*/src/**/*.ts",
+    "tests/**/*.ts",
+    "drizzle.config.ts",
+    "playwright.config.ts"
+  ]
+}

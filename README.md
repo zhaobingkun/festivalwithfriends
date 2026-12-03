@@ -3,7 +3,7 @@
 面向海外用户的节日日历和祝福网站。首期英文新年站，Valentine 配置用于复用验收。
 
 - [项目说明](AGENTS.md)
-- [开发基线](docs/DEVELOPMENT_SPEC.md)
+- [V1.3 开发基线](docs/Festival_With_Friends_Development_Spec.md)
 - [D1–D7 实施计划](docs/IMPLEMENTATION_PLAN.md)
 - [开发进度与沟通记录](docs/PROGRESS.md)
 - [项目经验](memory.md)
@@ -20,4 +20,28 @@ pnpm install --frozen-lockfile
 
 其他机器可用 nvm 安装 `.nvmrc` 标记的 Node 版本，再用 `corepack enable pnpm` 和 `corepack install` 启用项目固定的 pnpm。
 
-本轮提供工作区和配置样板。D1 增加 Web/API、Wrangler、本地 D1 migration、CI 及运行和测试命令。D1 全链路在本地 workerd 验证。各环境变量以 `.env.example` 为开发参考，云端密钥由 Wrangler 或 CI 注入。
+各环境变量以 `.env.example` 为开发参考。云端密钥由 Wrangler 或 CI 注入。
+
+## 本地运行
+
+```sh
+pnpm db:migrate:local
+pnpm db:seed:local
+pnpm dev
+```
+
+在 `http://localhost:8787` 打开站点。通过 `/api/v1/_health` 验证 Web Worker、私有 API Worker 和本地 D1。开发主机名列在 `configs/sites/development.json`。一条 Wrangler 命令同时启动两套 Worker，只有 Web 监听 HTTP。迁移、seed 和预览共用忽略目录 `.wrangler/state`。重复 seed 保留已写入的配置版本。
+
+```sh
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm db:migrate:local
+pnpm db:seed:local
+pnpm test:e2e
+```
+
+`pnpm test` 使用独立、内存中的 D1。E2E 使用已构建的 OpenNext Worker 和已 seed 的本地库，测试会自行启动本地预览。说明见 [D1 验证记录](docs/PROGRESS.md)。
+
+两套 `wrangler.staging.jsonc` 为 staging 配置样板。D7 前补录已获授权的域名、数据库绑定与凭证。当前本地配置和 CI 仅运行本地 Workers 与 D1。

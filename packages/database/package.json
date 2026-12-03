@@ -1,0 +1,11 @@
+{
+  "name": "@festival/database",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./schema": "./src/schema.ts"
+  },
+  "dependencies": {
+    "drizzle-orm": "0.45.4"
+  }
+}

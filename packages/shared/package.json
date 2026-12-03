@@ -1,0 +1,8 @@
+{
+  "name": "@festival/shared",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./routing": "./src/routing.ts"
+  }
+}

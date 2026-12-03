@@ -1,0 +1,16 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "festival-api-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-20",
+  "workers_dev": false,
+  "preview_urls": false,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "festival-local",
+      "database_id": "6db06fb1-6a0f-46e9-b5c6-bca061769cbd",
+      "migrations_dir": "../../migrations"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "siteKey": "new-year",
+  "festivalKey": "new-year",
+  "year": 2027,
+  "version": 1,
+  "startDate": "2026-12-25",
+  "endDate": "2027-01-01",
+  "unlockMode": "daily",
+  "theme": "midnight-gold",
+  "giftTypes": ["gift-box", "star", "firework", "letter"],
+  "maxGiftsPerVisitor": 3,
+  "maxMessageLength": 500
+}
