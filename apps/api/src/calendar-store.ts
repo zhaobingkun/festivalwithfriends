@@ -1,0 +1,48 @@
+import { and, eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/d1";
+import { calendars, calendarSlots, gifts } from "@festival/database/schema";
+import { getStoredTheme } from "./catalog";
+import { notFound } from "./http";
+
+export async function getCalendar(db: D1Database, siteId: string, slug: string) {
+  const [calendar] = await drizzle(db).select().from(calendars)
+    .where(and(eq(calendars.siteId, siteId), eq(calendars.slug, slug))).limit(1);
+  if (!calendar || calendar.status === "disabled") throw notFound();
+  return calendar;
+}
+
+export async function getSlots(db: D1Database, calendarId: string) {
+  return drizzle(db).select({
+    id: calendarSlots.id,
+    slotNo: calendarSlots.slotNo,
+    localDate: calendarSlots.localDate,
+    unlockAt: calendarSlots.unlockAt,
+    presentGiftId: gifts.id,
+    openedAt: gifts.openedAt,
+  }).from(calendarSlots).leftJoin(gifts, eq(calendarSlots.id, gifts.slotId))
+    .where(eq(calendarSlots.calendarId, calendarId)).orderBy(calendarSlots.slotNo);
+}
+
+export function publicSlot(slot: Awaited<ReturnType<typeof getSlots>>[number]) {
+  return { id: slot.id, slotNo: slot.slotNo, localDate: slot.localDate, filled: slot.presentGiftId !== null };
+}
+
+export async function calendarInfo(db: D1Database, calendar: Awaited<ReturnType<typeof getCalendar>>) {
+  const theme = await getStoredTheme(db, calendar.siteId, calendar.themeId);
+  return {
+    slug: calendar.slug,
+    nickname: calendar.nickname,
+    title: calendar.title,
+    theme,
+    dates: { startDate: calendar.startDate, endDate: calendar.endDate },
+    status: calendar.status,
+  };
+}
+
+export async function sessionIsValid(db: D1Database, calendarId: string, sessionHash: string | undefined, now: number) {
+  if (!sessionHash) return false;
+  return (await db.prepare(`
+    SELECT id FROM calendar_access WHERE calendar_id = ? AND kind = 'session'
+      AND token_hash = ? AND revoked_at IS NULL AND expires_at > ?
+  `).bind(calendarId, sessionHash, now).first()) !== null;
+}

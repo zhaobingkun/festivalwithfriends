@@ -1,25 +1,11 @@
-import { readdir, readFile } from "node:fs/promises";
-import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getPlatformProxy } from "wrangler";
+import { localDatabase } from "./helpers/local-db";
 
 let dispose: () => Promise<void>;
 let db: D1Database;
 
 beforeAll(async () => {
-  const platform = await getPlatformProxy<{ DB: D1Database }>({
-    configPath: resolve("apps/api/wrangler.jsonc"),
-    persist: false,
-    remoteBindings: false,
-  });
-  dispose = platform.dispose;
-  db = platform.env.DB;
-  const migrations = (await readdir("migrations")).filter((name) => name.endsWith(".sql")).sort();
-  for (const migration of migrations) {
-    const sql = await readFile(resolve("migrations", migration), "utf8");
-    await db.batch(sql.split("--> statement-breakpoint")
-      .map((statement) => statement.trim()).filter(Boolean).map((statement) => db.prepare(statement)));
-  }
+  ({ db, dispose } = await localDatabase());
 
   for (const siteId of ["a", "b"]) {
     await db.batch([

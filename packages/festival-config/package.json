@@ -1,0 +1,10 @@
+{
+  "name": "@festival/festival-config",
+  "type": "module",
+  "private": true,
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@festival/calendar-engine": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

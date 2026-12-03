@@ -1,0 +1,43 @@
+import type { Context } from "hono";
+import type { sites } from "@festival/database/schema";
+import type { TrustedSite } from "@festival/shared/routing";
+import type { z } from "zod";
+
+export type ApiBindings = {
+  DB: D1Database;
+  APP_ENV: string;
+  RATE_LIMIT_HMAC_KEY?: string;
+  ALLOW_TEST_PAYMENTS?: boolean;
+  ADS_APPROVED?: boolean;
+};
+
+export type ApiEnv = {
+  Bindings: ApiBindings & { trustedSite: TrustedSite };
+  Variables: { site: typeof sites.$inferSelect };
+};
+
+type ErrorStatus = 400 | 401 | 403 | 404 | 409 | 410 | 413 | 429 | 503;
+
+export class ApiError extends Error {
+  constructor(public readonly status: ErrorStatus, public readonly code: string, message: string) {
+    super(message);
+  }
+}
+
+export const notFound = () => new ApiError(404, "NOT_FOUND", "The requested resource was not found.");
+export const invalidInput = () => new ApiError(400, "INVALID_INPUT", "Check the submitted fields and try again.");
+
+export function apiError(context: Context<ApiEnv>, error: ApiError) {
+  return context.json({
+    error: { code: error.code, message: error.message, requestId: crypto.randomUUID() },
+  }, error.status);
+}
+
+export async function readJson<T extends z.ZodType>(context: Context<ApiEnv>, schema: T): Promise<z.output<T>> {
+  const contentType = context.req.header("Content-Type")?.split(";")[0]?.trim().toLowerCase();
+  if (contentType !== "application/json") throw invalidInput();
+  const input: unknown = await context.req.json().catch(() => undefined);
+  const parsed = schema.safeParse(input);
+  if (!parsed.success) throw invalidInput();
+  return parsed.data;
+}

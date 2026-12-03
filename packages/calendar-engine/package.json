@@ -1,0 +1,9 @@
+{
+  "name": "@festival/calendar-engine",
+  "type": "module",
+  "private": true,
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@js-temporal/polyfill": "0.5.1"
+  }
+}

@@ -15,6 +15,13 @@
       "when": 1796310269144,
       "tag": "0001_gift_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796312004631,
+      "tag": "0002_calendar_operations",
+      "breakpoints": true
     }
   ]
 }

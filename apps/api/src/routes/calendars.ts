@@ -1,0 +1,164 @@
+import { Hono, type Context } from "hono";
+import { z } from "zod";
+import { calendarSchedule, normalizeTimezone } from "@festival/calendar-engine";
+import { configKey } from "@festival/festival-config";
+import { calendarInfo, getCalendar, getSlots, publicSlot, sessionIsValid } from "../calendar-store";
+import { getCatalog } from "../catalog";
+import { ApiError, invalidInput, notFound, readJson, type ApiEnv } from "../http";
+import { getMonetization } from "../monetization";
+import { calendarUrls, recoveryUrl, enforceLimit, ensureVisitor, hash, nowSeconds, opaqueToken, readSession, sessionLifetime, writeSession } from "../security";
+
+const createSchema = z.strictObject({
+  festivalId: z.string().min(1).max(80),
+  nickname: z.string().trim().min(1).max(40),
+  title: z.string().trim().max(80).default(""),
+  description: z.string().trim().max(200).default(""),
+  themeId: configKey,
+  timezone: z.string().max(100).transform((value, context) => {
+    const timezone = normalizeTimezone(value);
+    if (timezone) return timezone;
+    context.addIssue({ code: "custom", message: "Choose a valid IANA time zone." });
+    return z.NEVER;
+  }),
+  allowAnonymous: z.boolean(),
+  turnstileToken: z.string().max(2048).optional(),
+});
+
+type IdempotentCreate = { hash: string; requestHash: string };
+const scope = "create";
+export const calendarRoutes = new Hono<ApiEnv>();
+
+async function replayCreate(context: Context<ApiEnv>, claim: IdempotentCreate) {
+  const { DB } = context.env;
+  const record = await DB.prepare(`
+    SELECT i.request_hash, c.slug, c.id FROM idempotency_keys i
+    LEFT JOIN calendars c ON c.id = i.resource_id AND c.site_id = i.site_id AND c.status <> 'disabled'
+    WHERE i.site_id = ? AND i.scope = ? AND i.key_hash = ?
+  `).bind(context.get("site").id, scope, claim.hash)
+    .first<{ request_hash: string; slug: string | null; id: string | null }>();
+  if (!record) return;
+  if (record.request_hash !== claim.requestHash) {
+    throw new ApiError(409, "IDEMPOTENCY_CONFLICT", "This request key was already used for different calendar details.");
+  }
+  const sessionHash = record.slug ? await readSession(context, record.slug) : undefined;
+  if (!record.id || !record.slug || !await sessionIsValid(DB, record.id, sessionHash, nowSeconds())) {
+    throw new ApiError(409, "RECOVERY_UNAVAILABLE", "Create a new calendar if you did not receive its management link.");
+  }
+  return context.json({ data: calendarUrls(context.req.url, record.slug) });
+}
+
+calendarRoutes.post("/calendars", async (context) => {
+  const site = context.get("site");
+  const { DB } = context.env;
+  const data = await readJson(context, createSchema);
+  const input = {
+    festivalId: data.festivalId, nickname: data.nickname, title: data.title, description: data.description,
+    themeId: data.themeId, timezone: data.timezone, allowAnonymous: data.allowAnonymous,
+  };
+  const key = context.req.header("Idempotency-Key");
+  if (key !== undefined && !/^[\x21-\x7e]{1,128}$/.test(key)) throw invalidInput();
+  const claim = key ? { hash: await hash(key), requestHash: await hash(JSON.stringify(input)) } : undefined;
+  if (claim) {
+    const prior = await replayCreate(context, claim);
+    if (prior) return prior;
+  }
+
+  await enforceLimit(context, "create");
+  const catalog = await getCatalog(DB, site.id, site.siteKey);
+  const festival = catalog.festivals.find(({ public: details }) => details.id === data.festivalId);
+  if (!festival) throw notFound();
+  const theme = catalog.themes.find(({ row }) => row.themeKey === data.themeId);
+  if (!theme || !festival.config.themeKeys.includes(data.themeId)) throw invalidInput();
+  const schedule = calendarSchedule(festival.config, data.timezone);
+  if (schedule.closesAt <= nowSeconds()) {
+    throw new ApiError(410, "CALENDAR_CLOSED", "This festival has ended.");
+  }
+
+  const commercial = await getMonetization(context.env, site.id, festival.row.id);
+  const access = commercial.checkFeature(`theme.${data.themeId}`);
+  if (!access.allowed) {
+    throw new ApiError(403, access.reason, "This theme is unavailable.");
+  }
+
+  ensureVisitor(context);
+  const now = nowSeconds();
+  const id = crypto.randomUUID();
+  const slug = opaqueToken(16);
+  const session = opaqueToken(32);
+  const recovery = opaqueToken(32);
+  const [sessionHash, recoveryHash] = await Promise.all([hash(session), hash(recovery)]);
+  const insertSlot = DB.prepare(`
+    INSERT INTO calendar_slots (id, calendar_id, slot_no, local_date, unlock_at) VALUES (?, ?, ?, ?, ?)
+  `);
+  const insertAccess = DB.prepare(`
+    INSERT INTO calendar_access (id, calendar_id, token_hash, kind, expires_at, created_at)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `);
+  const statements = [
+    DB.prepare(`
+      INSERT INTO calendars (
+        id, site_id, festival_id, theme_id, slug, nickname, title, description, timezone, start_date,
+        end_date, unlock_mode, max_gifts_per_visitor, closes_at, allow_anonymous, created_at, updated_at
+      ) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17
+      WHERE ?14 > unixepoch()
+    `).bind(
+      id, site.id, festival.row.id, theme.row.id, slug, data.nickname, data.title || Array.from(site.name).slice(0, 80).join(""),
+      data.description, data.timezone, festival.row.startDate, festival.row.endDate, festival.row.unlockMode,
+      festival.config.maxGiftsPerVisitor, schedule.closesAt, Number(data.allowAnonymous), now, now,
+    ),
+    ...schedule.slots.map((slot) => insertSlot.bind(crypto.randomUUID(), id, slot.slotNo, slot.localDate, slot.unlockAt)),
+    insertAccess.bind(crypto.randomUUID(), id, sessionHash, "session", now + sessionLifetime, now),
+    insertAccess.bind(crypto.randomUUID(), id, recoveryHash, "recovery", null, now),
+    DB.prepare(`
+      INSERT INTO daily_stats (site_id, day, event_name, count) VALUES (?, date(?, 'unixepoch'), 'calendar_created', 1)
+      ON CONFLICT (site_id, day, event_name) DO UPDATE SET count = count + 1
+    `).bind(site.id, now),
+  ];
+  if (claim) statements.push(DB.prepare(`
+    INSERT INTO idempotency_keys (site_id, scope, key_hash, request_hash, resource_id, created_at)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).bind(site.id, scope, claim.hash, claim.requestHash, id, now));
+  try {
+    await DB.batch(statements);
+  } catch (error) {
+    if (claim) {
+      const prior = await replayCreate(context, claim);
+      if (prior) return prior;
+    }
+    if (schedule.closesAt <= nowSeconds()) {
+      throw new ApiError(410, "CALENDAR_CLOSED", "This festival has ended.");
+    }
+    throw error;
+  }
+
+  writeSession(context, slug, session);
+  return context.json({ data: { ...calendarUrls(context.req.url, slug), recoveryUrl: recoveryUrl(context.req.url, slug, recovery) } }, 201);
+});
+
+calendarRoutes.get("/calendars/:slug", async (context) => {
+  const db = context.env.DB;
+  const calendar = await getCalendar(db, context.get("site").id, context.req.param("slug"));
+  const [info, slots] = await Promise.all([calendarInfo(db, calendar), getSlots(db, calendar.id)]);
+  return context.json({ data: { ...info, slots: slots.map(publicSlot) } });
+});
+
+calendarRoutes.get("/calendars/:slug/slots", async (context) => {
+  const db = context.env.DB;
+  const calendar = await getCalendar(db, context.get("site").id, context.req.param("slug"));
+  return context.json({ data: { items: (await getSlots(db, calendar.id)).map(publicSlot) } });
+});
+
+calendarRoutes.get("/manage/:slug", async (context) => {
+  const db = context.env.DB;
+  const slug = context.req.param("slug");
+  const calendar = await getCalendar(db, context.get("site").id, slug);
+  if (!await sessionIsValid(db, calendar.id, await readSession(context, slug), nowSeconds())) {
+    throw new ApiError(401, "AUTH_REQUIRED", "Sign in with your calendar recovery link.");
+  }
+  const [info, slots] = await Promise.all([calendarInfo(db, calendar), getSlots(db, calendar.id)]);
+  return context.json({ data: {
+    calendar: { ...info, description: calendar.description, timezone: calendar.timezone,
+      allowAnonymous: calendar.allowAnonymous, closesAt: calendar.closesAt },
+    slots: slots.map((slot) => ({ ...publicSlot(slot), unlockAt: slot.unlockAt, opened: slot.openedAt !== null })),
+  } });
+});

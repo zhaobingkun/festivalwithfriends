@@ -158,3 +158,79 @@ export const idempotencyKeys = sqliteTable("idempotency_keys", {
   primaryKey({ columns: [table.siteId, table.scope, table.keyHash] }),
   index("idempotency_keys_created").on(table.createdAt),
 ]);
+
+export const monetizationConfigs = sqliteTable("monetization_configs", {
+  id: text().notNull().primaryKey(),
+  siteId: text("site_id").notNull().references(() => sites.id),
+  festivalId: text("festival_id"),
+  scopeKey: text("scope_key").notNull(),
+  mode: text({ enum: ["FREE", "ADS_ONLY", "PAID_ONLY", "HYBRID"] }).notNull(),
+  active: integer({ mode: "boolean" }).notNull().default(true),
+  version: integer().notNull(),
+  updatedAt: integer("updated_at").notNull(),
+}, (table) => [
+  unique("monetization_configs_scope").on(table.siteId, table.scopeKey),
+  foreignKey({ columns: [table.siteId, table.festivalId], foreignColumns: [festivals.siteId, festivals.id] }),
+  check("monetization_configs_scope_key",
+    sql`${table.scopeKey} = case when ${table.festivalId} is null then 'site' else 'festival:' || ${table.festivalId} end`),
+  check("monetization_configs_mode", sql`${table.mode} in ('FREE', 'ADS_ONLY', 'PAID_ONLY', 'HYBRID')`),
+  check("monetization_configs_version", sql`${table.version} > 0`),
+]);
+
+export const featureConfigs = sqliteTable("feature_configs", {
+  siteId: text("site_id").notNull().references(() => sites.id),
+  festivalId: text("festival_id"),
+  scopeKey: text("scope_key").notNull(),
+  featureKey: text("feature_key").notNull(),
+  enabled: integer({ mode: "boolean" }).notNull(),
+  accessMode: text("access_mode", { enum: ["free", "paid"] }).notNull(),
+  priceMinor: integer("price_minor").notNull(),
+  currency: text().notNull(),
+  productKey: text("product_key"),
+  active: integer({ mode: "boolean" }).notNull().default(true),
+  version: integer().notNull(),
+  updatedAt: integer("updated_at").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.siteId, table.scopeKey, table.featureKey] }),
+  foreignKey({ columns: [table.siteId, table.festivalId], foreignColumns: [festivals.siteId, festivals.id] }),
+  check("feature_configs_scope_key",
+    sql`${table.scopeKey} = case when ${table.festivalId} is null then 'site' else 'festival:' || ${table.festivalId} end`),
+  check("feature_configs_price", sql`${table.priceMinor} >= 0`),
+  check("feature_configs_access_mode", sql`${table.accessMode} in ('free', 'paid')`),
+  check("feature_configs_version", sql`${table.version} > 0`),
+]);
+
+export const adConfigs = sqliteTable("ad_configs", {
+  siteId: text("site_id").notNull().primaryKey().references(() => sites.id),
+  enabled: integer({ mode: "boolean" }).notNull().default(false),
+  publisherId: text("publisher_id"),
+  slotsJson: text("slots_json").notNull().default("[]"),
+  routeAllowlistJson: text("route_allowlist_json").notNull().default("[]"),
+  version: integer().notNull(),
+}, (table) => [
+  check("ad_configs_version", sql`${table.version} > 0`),
+]);
+
+export const auditLogs = sqliteTable("audit_logs", {
+  id: text().notNull().primaryKey(),
+  siteId: text("site_id").notNull().references(() => sites.id),
+  actorId: text("actor_id").notNull(),
+  action: text({ enum: ["update", "rollback"] }).notNull(),
+  targetKey: text("target_key").notNull(),
+  beforeJson: text("before_json"),
+  afterJson: text("after_json").notNull(),
+  createdAt: integer("created_at").notNull(),
+}, (table) => [
+  index("audit_logs_site_target").on(table.siteId, table.targetKey, table.createdAt),
+]);
+
+export const requestLimits = sqliteTable("request_limits", {
+  siteId: text("site_id").notNull().references(() => sites.id),
+  action: text().notNull(),
+  subject: text().notNull(),
+  used: integer().notNull(),
+  expiresAt: integer("expires_at").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.siteId, table.action, table.subject] }),
+  index("request_limits_expires").on(table.expiresAt),
+]);

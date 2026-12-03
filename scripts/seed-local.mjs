@@ -1,12 +1,21 @@
 import { resolve } from "node:path";
 import { getPlatformProxy } from "wrangler";
+import { siteConfig, festivalConfig, themeConfig } from "../packages/festival-config/src/index.ts";
 import sites from "../configs/sites/development.json" with { type: "json" };
 import festival from "../configs/festivals/new-year-2027.json" with { type: "json" };
 import theme from "../configs/themes/midnight-gold.json" with { type: "json" };
 
+const validSites = sites.map((site) => siteConfig.parse(site));
+festivalConfig.parse(festival);
+themeConfig.parse(theme);
+if (!validSites.some((site) => site.siteKey === festival.siteKey) ||
+    theme.siteKey !== festival.siteKey || theme.themeKey !== festival.theme) {
+  throw new Error("Local fixture site and theme references do not match.");
+}
+
 const platform = await getPlatformProxy({
   configPath: resolve("apps/api/wrangler.jsonc"),
-  persist: { path: resolve(".wrangler/state/v3") },
+  persist: { path: resolve(process.env.FESTIVAL_LOCAL_STATE_DIR ?? ".wrangler/state", "v3") },
   remoteBindings: false,
 });
 
@@ -29,9 +38,21 @@ try {
     ON CONFLICT(site_id, theme_key) DO NOTHING
   `);
 
+  const insertMode = DB.prepare(`
+    INSERT INTO monetization_configs (id, site_id, scope_key, mode, version, updated_at)
+    VALUES (?1 || '/site', ?1, 'site', 'ADS_ONLY', 1, unixepoch())
+    ON CONFLICT(site_id, scope_key) DO NOTHING
+  `);
+  const insertAds = DB.prepare(`
+    INSERT INTO ad_configs (site_id, enabled, version) VALUES (?, 0, 1)
+    ON CONFLICT(site_id) DO NOTHING
+  `);
+
   await DB.batch([
-    ...sites.flatMap(({ siteKey, name, locale, hostnames }) => [
+    ...validSites.flatMap(({ siteKey, name, locale, hostnames }) => [
       upsertSite.bind(siteKey, name, locale),
+      insertMode.bind(siteKey),
+      insertAds.bind(siteKey),
       ...hostnames.map((hostname, index) => insertDomain.bind(hostname, siteKey, index === 0 ? 1 : 0)),
     ]),
     insertFestival.bind(

@@ -45,3 +45,14 @@ pnpm test:e2e
 `pnpm test` 使用独立、内存中的 D1。E2E 使用已构建的 OpenNext Worker 和已 seed 的本地库，测试会自行启动本地预览。说明见 [D1 验证记录](docs/PROGRESS.md)。
 
 两套 `wrangler.staging.jsonc` 为 staging 配置样板。D7 前补录已获授权的域名、数据库绑定与凭证。当前本地配置和 CI 仅运行本地 Workers 与 D1。
+
+## D2 API 与本地运营命令
+
+本地 seed 后，`GET /api/v1/site/config` 提供活动、主题、商业模式和公开功能策略。创建请求发送 `festivalId`、`themeId`、昵称、IANA 时区和匿名开关。写接口要求同源 `Origin`。创建成功时保存首次返回的恢复链接。幂等重试通过已有管理会话返回日历入口，恢复链接通过轮换重新签发。创建成功的共享链接公开可读，描述和管理信息需要对应日历的会话。
+
+```sh
+pnpm commercial:local read --kind mode --site new-year
+pnpm commercial:local read --kind feature --site new-year --feature theme.midnight-gold
+```
+
+本地运营命令还支持 `validate`、`update`、`rollback`，可用 `--festival <public-festival-id>` 选定活动范围。更新提交 `--file <policy.json>`、`--version <当前版本>`、`--actor <操作者>`。回滚提交 `--audit <变更编号>`、当前版本和操作者。冲突返回 `CONFIG_CONFLICT`，每次成功变更原子写入审计。运营命令通过本机文件和 shell 权限保护，使用本地 D1。模拟付费仅供本地测试，首期支付适配器始终返回 `PAYMENT_DISABLED`。

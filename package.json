@@ -18,7 +18,8 @@
     "types:workers": "wrangler types .wrangler/runtime.d.ts --include-env=false -c apps/api/wrangler.jsonc",
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply DB --local -c apps/api/wrangler.jsonc --persist-to .wrangler/state",
-    "db:seed:local": "node scripts/seed-local.mjs"
+    "db:seed:local": "node scripts/seed-local.mjs",
+    "commercial:local": "node scripts/commercial-config.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",

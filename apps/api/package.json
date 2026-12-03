@@ -6,6 +6,10 @@
     "@festival/database": "workspace:*",
     "@festival/shared": "workspace:*",
     "drizzle-orm": "0.45.4",
-    "hono": "4.13.23"
+    "hono": "4.13.23",
+    "@festival/calendar-engine": "workspace:*",
+    "@festival/festival-config": "workspace:*",
+    "@festival/monetization": "workspace:*",
+    "zod": "4.6.7"
   }
 }

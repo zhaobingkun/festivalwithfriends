@@ -1,0 +1,71 @@
+import { and, eq, inArray } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/d1";
+import { adConfigs, featureConfigs, monetizationConfigs } from "@festival/database/schema";
+import {
+  adsPolicySchema, checkFeatureAccess, featurePolicySchema, monetizationMode, resolveMonetization,
+} from "@festival/monetization";
+import type { ApiBindings } from "./http";
+
+export async function getMonetization(env: ApiBindings, siteId: string, festivalId?: string) {
+  const orm = drizzle(env.DB);
+  const scope = festivalId ? `festival:${festivalId}` : "site";
+  const scopes = festivalId ? ["site", scope] : ["site"];
+  const [modes, features, [ads]] = await Promise.all([
+    orm.select().from(monetizationConfigs).where(and(
+      eq(monetizationConfigs.siteId, siteId), inArray(monetizationConfigs.scopeKey, scopes),
+    )),
+    orm.select().from(featureConfigs).where(and(
+      eq(featureConfigs.siteId, siteId), inArray(featureConfigs.scopeKey, scopes),
+    )),
+    orm.select().from(adConfigs).where(eq(adConfigs.siteId, siteId)),
+  ]);
+  const site = modes.find((row) => row.scopeKey === "site");
+  const festival = modes.find((row) => row.scopeKey !== "site");
+  const siteParsed = monetizationMode.safeParse(site?.active ? site.mode : undefined);
+  const festivalParsed = monetizationMode.safeParse(festival?.active ? festival.mode : undefined);
+  const invalidMode = !siteParsed.success || (festival?.active && !festivalParsed.success);
+  const allowTestPayments = env.APP_ENV === "development" && env.ALLOW_TEST_PAYMENTS === true;
+  if (invalidMode) console.warn("Monetization configuration unavailable; using free mode.");
+
+  const modesRequestPayments = [siteParsed.data, festivalParsed.data]
+    .some((mode) => mode === "PAID_ONLY" || mode === "HYBRID");
+  const useFreeMode = invalidMode || (modesRequestPayments && !allowTestPayments);
+  const mode = resolveMonetization({
+    siteMode: useFreeMode ? "FREE" : siteParsed.data,
+    festivalMode: useFreeMode ? undefined : festivalParsed.data,
+    allowAds: env.APP_ENV === "production" && env.ADS_APPROVED === true,
+    allowTestPayments,
+  });
+  const adsConfig = { enabled: false };
+  if (mode.adsEligible && ads?.enabled) {
+    try {
+      adsConfig.enabled = adsPolicySchema.safeParse({
+        enabled: ads.enabled,
+        publisherId: ads.publisherId,
+        slots: JSON.parse(ads.slotsJson),
+        routeAllowlist: JSON.parse(ads.routeAllowlistJson),
+      }).success;
+    } catch {
+      console.warn("Advertising configuration unavailable; ads disabled.");
+    }
+  }
+
+  const version = `${site?.version ?? 0}.${festival?.version ?? 0}`;
+  return {
+    ...mode,
+    adsConfig,
+    checkFeature(featureKey: string) {
+      const base = features.find((row) => row.active && row.scopeKey === "site" && row.featureKey === featureKey);
+      const override = features.find((row) => row.active && row.scopeKey !== "site" && row.featureKey === featureKey);
+      const configured = override ?? base;
+      const parsed = configured ? featurePolicySchema.safeParse(configured) : undefined;
+      if (parsed && !parsed.success) console.warn("Invalid feature policy; using free pricing.");
+      return checkFeatureAccess({
+        available: base?.enabled !== false && override?.enabled !== false,
+        policy: parsed?.data,
+        paymentsEligible: mode.paymentsEligible,
+        configVersion: `${version}.${base?.version ?? 0}.${override?.version ?? 0}`,
+      });
+    },
+  };
+}

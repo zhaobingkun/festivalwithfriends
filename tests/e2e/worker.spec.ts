@@ -34,3 +34,28 @@ test("rejects an unknown hostname before routing", async ({ request }) => {
     expect(response.status()).toBe(404);
   }
 });
+
+test("serves the seeded catalog and free feature prices through the Worker", async ({ request }) => {
+  const site = await request.get("/api/v1/site/config");
+  expect(site.status()).toBe(200);
+  expect((await site.json()).data).toMatchObject({
+    monetizationMode: "ADS_ONLY",
+    adsConfig: { enabled: false },
+    festivals: [{ id: "new-year-2027", unlockMode: "daily" }],
+    features: expect.arrayContaining([
+      expect.objectContaining({ key: "theme.midnight-gold", effectivePrice: { amountMinor: 0, currency: "USD" } }),
+    ]),
+  });
+});
+
+test("enforces the request origin on calendar writes through the Worker", async ({ request }) => {
+  const rejected = await request.post("/api/v1/calendars", {
+    data: {}, headers: { origin: "https://other.test" },
+  });
+  expect(rejected.status()).toBe(403);
+
+  const malformed = await request.post("/api/v1/calendars", {
+    data: {}, headers: { origin: "http://127.0.0.1:8789" },
+  });
+  expect(malformed.status()).toBe(400);
+});

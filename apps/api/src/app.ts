@@ -1,46 +1,50 @@
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
-import { Hono, type Context } from "hono";
+import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { siteDomains, sites } from "@festival/database/schema";
-import type { TrustedSite } from "@festival/shared/routing";
-
-export type ApiBindings = { DB: D1Database };
-
-type ApiEnv = { Bindings: ApiBindings & { trustedSite: TrustedSite } };
+import { ApiError, apiError, notFound, type ApiEnv } from "./http";
+import { authRoutes } from "./routes/auth";
+import { calendarRoutes } from "./routes/calendars";
+import { catalogRoutes } from "./routes/catalog";
 
 export const api = new Hono<ApiEnv>();
 
 api.use("*", async (context, next) => {
   context.header("Cache-Control", "private, no-store");
-  await next();
-});
-
-api.get("/api/v1/_health", async (context) => {
   const { DB, trustedSite } = context.env;
   const [site] = await drizzle(DB)
-    .select({ siteKey: sites.siteKey })
+    .select({ site: sites })
     .from(siteDomains)
     .innerJoin(sites, eq(sites.id, siteDomains.siteId))
     .where(and(
       eq(siteDomains.hostname, trustedSite.hostname),
       eq(sites.siteKey, trustedSite.siteKey),
       eq(sites.active, true),
-    ))
-    .limit(1);
+    )).limit(1);
+  if (!site) throw notFound();
 
-  if (!site) return notFound(context);
-  return context.json({ data: site });
+  if (!["GET", "HEAD", "OPTIONS"].includes(context.req.method)) {
+    if (context.req.header("Origin") !== new URL(context.req.url).origin) {
+      throw new ApiError(403, "FORBIDDEN", "This request must originate from the current site.");
+    }
+  }
+
+  context.set("site", site.site);
+  await next();
 });
 
-function notFound(context: Context<ApiEnv>) {
-  return apiError(context, 404, "NOT_FOUND", "The requested resource was not found.");
-}
+api.use("/api/v1/*", bodyLimit({
+  maxSize: 16_384,
+  onError: (context) => apiError(context, new ApiError(413, "INVALID_INPUT", "This request is too large.")),
+}));
 
-function apiError(context: Context<ApiEnv>, status: 404 | 503, code: string, message: string) {
-  return context.json({ error: { code, message, requestId: crypto.randomUUID() } }, status);
-}
+api.get("/api/v1/_health", (context) => context.json({ data: { siteKey: context.get("site").siteKey } }));
+api.route("/api/v1", catalogRoutes);
+api.route("/api/v1", calendarRoutes);
+api.route("/api/v1", authRoutes);
 
-api.notFound(notFound);
-api.onError((_error, context) => (
-  apiError(context, 503, "SERVICE_UNAVAILABLE", "Please try again shortly.")
-));
+api.notFound((context) => apiError(context, notFound()));
+api.onError((error, context) => apiError(context, error instanceof ApiError
+  ? error
+  : new ApiError(503, "SERVICE_UNAVAILABLE", "Please try again shortly.")));

@@ -1,6 +1,7 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import type { TrustedSite } from "@festival/shared/routing";
-import { api, type ApiBindings } from "./app";
+import { api } from "./app";
+import type { ApiBindings } from "./http";
 
 export default class ApiWorker extends WorkerEntrypoint<ApiBindings> {
   fetch() {
