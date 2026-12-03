@@ -1,8 +1,9 @@
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
-import { calendars, calendarSlots, gifts } from "@festival/database/schema";
+import { calendars, calendarSlots, festivals, gifts } from "@festival/database/schema";
 import { getStoredTheme } from "./catalog";
 import { notFound } from "./http";
+import { nowSeconds } from "./security";
 
 export async function getCalendar(db: D1Database, siteId: string, slug: string) {
   const [calendar] = await drizzle(db).select().from(calendars)
@@ -28,14 +29,20 @@ export function publicSlot(slot: Awaited<ReturnType<typeof getSlots>>[number]) {
 }
 
 export async function calendarInfo(db: D1Database, calendar: Awaited<ReturnType<typeof getCalendar>>) {
-  const theme = await getStoredTheme(db, calendar.siteId, calendar.themeId);
+  const [theme, [festival]] = await Promise.all([
+    getStoredTheme(db, calendar.siteId, calendar.themeId),
+    drizzle(db).select({ key: festivals.festivalKey, year: festivals.year }).from(festivals)
+      .where(and(eq(festivals.id, calendar.festivalId), eq(festivals.siteId, calendar.siteId))).limit(1),
+  ]);
   return {
     slug: calendar.slug,
+    festivalId: festival ? `${festival.key}-${festival.year}` : undefined,
     nickname: calendar.nickname,
     title: calendar.title,
     theme,
     dates: { startDate: calendar.startDate, endDate: calendar.endDate },
     status: calendar.status,
+    closed: calendar.closesAt <= nowSeconds(),
   };
 }
 

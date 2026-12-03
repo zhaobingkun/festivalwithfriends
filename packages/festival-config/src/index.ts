@@ -11,9 +11,16 @@ export const siteConfig = z.object({
   hostnames: z.array(hostname).min(1),
 });
 
+export const giftPresentation = z.object({
+  name: z.string().min(1).max(80),
+  image: z.string().regex(/^\/gifts\/[a-z0-9-]+\.webp$/),
+  animationKey: configKey,
+});
+
 export const festivalConfig = z.object({
   siteKey: configKey,
   festivalKey: configKey,
+  name: z.string().min(1).max(80).optional(),
   year: z.number().int().min(1).max(9999),
   version: z.number().int().positive(),
   startDate: z.iso.date(),
@@ -22,6 +29,7 @@ export const festivalConfig = z.object({
   theme: configKey,
   themeKeys: z.array(configKey).min(1).max(50).optional(),
   giftTypes: z.array(configKey).min(1).max(50),
+  giftCatalog: z.record(configKey, giftPresentation).optional(),
   maxGiftsPerVisitor: z.number().int().positive(),
   maxMessageLength: z.number().int().min(1).max(500),
 }).refine(({ startDate, endDate }) => {
@@ -37,12 +45,16 @@ export const festivalConfig = z.object({
   .refine(({ themeKeys, giftTypes }) =>
     (!themeKeys || new Set(themeKeys).size === themeKeys.length) && new Set(giftTypes).size === giftTypes.length,
   { message: "Theme keys and gift types must be unique." })
+  .refine(({ giftCatalog, giftTypes }) => !giftCatalog ||
+    (Object.keys(giftCatalog).length === giftTypes.length && giftTypes.every((key) => Object.hasOwn(giftCatalog, key))),
+  { path: ["giftCatalog"], message: "The artwork catalog must match the allowed wrapping keys." })
   .transform((festival) => ({ ...festival, themeKeys: festival.themeKeys ?? [festival.theme] }));
 
 export const themeConfig = z.object({
   siteKey: configKey,
   themeKey: configKey,
   name: z.string().min(1).max(80),
+  description: z.string().max(160).optional(),
   colors: z.object({
     background: z.string().regex(/^#[0-9a-f]{6}$/i),
     accent: z.string().regex(/^#[0-9a-f]{6}$/i),

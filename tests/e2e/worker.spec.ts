@@ -1,12 +1,16 @@
 import { expect, test } from "@playwright/test";
 
 test("renders a Next.js page in workerd", async ({ request }) => {
-  const response = await request.get("/");
+  const response = await request.get("/", { headers: {
+    "x-festival-origin": "https://other.test",
+    "x-festival-hostname": "other.test",
+    "x-festival-site-key": "valentine",
+  } });
   expect(response.status()).toBe(200);
   const html = await response.text();
   expect(html).toContain('<html lang="en">');
-  expect(html).toContain("<main>");
-  expect(html).toContain("<h1>Festival With Friends</h1>");
+  expect(html).toContain('<main id="main-content">');
+  expect(html).toContain("<h1>Count down");
   const asset = html.match(/src="(\/_next\/static\/[^"]+)"/)?.[1];
   expect(asset).toBeDefined();
   expect((await request.get(asset!)).status()).toBe(200);

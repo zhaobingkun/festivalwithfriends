@@ -207,7 +207,10 @@ describe("D2 calendar API on local D1", () => {
   it("stops creation for an ended festival while leaving existing calendars accessible", async () => {
     const existing = await create();
     await db.prepare("UPDATE calendars SET closes_at = 1 WHERE slug = ?").bind(existing.data.slug).run();
-    expect((await request(`/calendars/${existing.data.slug}`)).status).toBe(200);
+    const publicRead = await request(`/calendars/${existing.data.slug}`);
+    expect(publicRead.status).toBe(200);
+    expect((await publicRead.json<{ data: { status: string; closed: boolean } }>()).data)
+      .toMatchObject({ status: "active", closed: true });
     const archived = { ...fixture, year: 2000, startDate: "1999-12-25", endDate: "2000-01-01" };
     await db.prepare("INSERT INTO festivals VALUES ('archived',?,?,2000,1,?,?,?,?)")
       .bind(siteId, archived.festivalKey, archived.startDate, archived.endDate, archived.unlockMode,

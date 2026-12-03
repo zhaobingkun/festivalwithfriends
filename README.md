@@ -42,7 +42,7 @@ pnpm db:seed:local
 pnpm test:e2e
 ```
 
-`pnpm test` 使用独立、内存中的 D1。E2E 使用已构建的 OpenNext Worker 和已 seed 的本地库，测试会自行启动本地预览。说明见 [D1 验证记录](docs/PROGRESS.md)。
+`pnpm test` 使用独立、内存中的 D1。E2E 使用已构建的 OpenNext Worker，自动启动隔离的本地 D1 并应用迁移及 seed。首次浏览器测试可执行 `pnpm exec playwright install chromium`，或设置 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 使用已有的 Chromium。说明见 [D1 验证记录](docs/PROGRESS.md)。
 
 两套 `wrangler.staging.jsonc` 为 staging 配置样板。D7 前补录已获授权的域名、数据库绑定与凭证。当前本地配置和 CI 仅运行本地 Workers 与 D1。
 
@@ -56,3 +56,10 @@ pnpm commercial:local read --kind feature --site new-year --feature theme.midnig
 ```
 
 本地运营命令还支持 `validate`、`update`、`rollback`，可用 `--festival <public-festival-id>` 选定活动范围。更新提交 `--file <policy.json>`、`--version <当前版本>`、`--actor <操作者>`。回滚提交 `--audit <变更编号>`、当前版本和操作者。冲突返回 `CONFIG_CONFLICT`，每次成功变更原子写入审计。运营命令通过本机文件和 shell 权限保护，使用本地 D1。模拟付费仅供本地测试，首期支付适配器始终返回 `PAYMENT_DISABLED`。
+
+
+## D3 页面与素材
+
+本地首页、`/create`、`/themes` 和 `/c/[slug]` 已对接 D1。创建成功页分别提供公开链接和私有恢复链接。已创建日历还可通过 `/manage/[slug]` 查看主人信息并轮换恢复链接。恢复页会从地址栏移除恢复令牌片段，再经同源流程提交。
+
+D3 包含 3 套主题和 10 种礼盒预览。活动版本 2 引用这些资源。所有 WebP 及站点图标为本项目原创，由 `scripts/generate-festival-art.py` 使用 Pillow 本地渲染，产物签入仓库。素材生成脚本仅用于创作和复现，常规构建及运行直接读取静态产物。

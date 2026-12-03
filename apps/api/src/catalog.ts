@@ -23,7 +23,7 @@ export async function getCatalog(db: D1Database, siteId: string, siteKey: string
   const availableThemes = themeRows.flatMap((row) => {
     const config = parseConfig(row.configJson, themeConfig);
     return config?.siteKey === siteKey && config.themeKey === row.themeKey
-      ? [{ row, public: { id: config.themeKey, name: config.name, colors: config.colors } }]
+      ? [{ row, public: { id: config.themeKey, name: config.name, description: config.description, colors: config.colors } }]
       : [];
   });
   const themeKeys = new Set(availableThemes.map(({ public: theme }) => theme.id));
@@ -46,12 +46,15 @@ export async function getCatalog(db: D1Database, siteId: string, siteKey: string
       config,
       public: {
         id,
+        name: config.name ?? config.festivalKey.replaceAll("-", " "),
+        year: config.year,
         startDate: config.startDate,
         endDate: config.endDate,
         unlockMode: config.unlockMode,
         themeKeys: config.themeKeys,
         defaultThemeId: config.theme,
         giftTypes: config.giftTypes,
+        giftCatalog: config.giftCatalog ?? {},
         limits: {
           maxGiftsPerVisitor: config.maxGiftsPerVisitor,
           maxMessageLength: config.maxMessageLength,
@@ -67,5 +70,5 @@ export async function getStoredTheme(db: D1Database, siteId: string, themeId: st
     .where(and(eq(themes.siteId, siteId), eq(themes.id, themeId))).limit(1);
   if (!row) return undefined;
   const config = parseConfig(row.configJson, themeConfig);
-  return config && { id: config.themeKey, name: config.name, colors: config.colors };
+  return config && { id: config.themeKey, name: config.name, description: config.description, colors: config.colors };
 }

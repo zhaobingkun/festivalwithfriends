@@ -39,6 +39,18 @@ export default {
     headers.delete("forwarded");
     headers.set("x-forwarded-host", url.host);
     headers.set("x-forwarded-proto", url.protocol.slice(0, -1));
-    return nextWorker.fetch(new Request(request, { headers }), env, context);
+    headers.set("x-festival-origin", url.origin);
+    headers.set("x-festival-hostname", site.hostname);
+    headers.set("x-festival-site-key", site.siteKey);
+
+    const result: Response = await nextWorker.fetch(new Request(request, { headers }), env, context);
+    if (!/^\/(?:c|create|manage|recover)(?:\/|$)/.test(url.pathname)) return result;
+
+    const privacy = new Headers(result.headers);
+    privacy.set("Cache-Control", "private, no-store");
+    privacy.set("X-Robots-Tag", "noindex");
+    // Native same-origin creation posts need an Origin header. Recovery keeps its dedicated privacy policy.
+    privacy.set("Referrer-Policy", url.pathname === "/create" ? "same-origin" : "no-referrer");
+    return new Response(result.body, { status: result.status, statusText: result.statusText, headers: privacy });
   },
 } satisfies ExportedHandler<WebEnv>;

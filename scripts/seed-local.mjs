@@ -2,14 +2,19 @@ import { resolve } from "node:path";
 import { getPlatformProxy } from "wrangler";
 import { siteConfig, festivalConfig, themeConfig } from "../packages/festival-config/src/index.ts";
 import sites from "../configs/sites/development.json" with { type: "json" };
-import festival from "../configs/festivals/new-year-2027.json" with { type: "json" };
-import theme from "../configs/themes/midnight-gold.json" with { type: "json" };
+import newYear from "../configs/festivals/new-year-2027.json" with { type: "json" };
+import midnight from "../configs/themes/midnight-gold.json" with { type: "json" };
+
+import fireworks from "../configs/themes/fireworks-night.json" with { type: "json" };
+import winter from "../configs/themes/winter-silver.json" with { type: "json" };
+import giftCatalog from "../configs/gifts/new-year.json" with { type: "json" };
 
 const validSites = sites.map((site) => siteConfig.parse(site));
-festivalConfig.parse(festival);
-themeConfig.parse(theme);
+const validThemes = [midnight, fireworks, winter].map((theme) => themeConfig.parse(theme));
+const festival = festivalConfig.parse({ ...newYear, giftCatalog });
 if (!validSites.some((site) => site.siteKey === festival.siteKey) ||
-    theme.siteKey !== festival.siteKey || theme.themeKey !== festival.theme) {
+    !festival.themeKeys.every((key) => validThemes.some((theme) =>
+      theme.siteKey === festival.siteKey && theme.themeKey === key))) {
   throw new Error("Local fixture site and theme references do not match.");
 }
 
@@ -35,7 +40,8 @@ try {
   const insertTheme = DB.prepare(`
     INSERT INTO themes (id, site_id, theme_key, config_json)
     VALUES (?, ?, ?, ?)
-    ON CONFLICT(site_id, theme_key) DO NOTHING
+    ON CONFLICT(site_id, theme_key) DO UPDATE SET config_json = excluded.config_json
+    WHERE themes.config_json <> excluded.config_json
   `);
 
   const insertMode = DB.prepare(`
@@ -60,7 +66,9 @@ try {
       festival.siteKey, festival.festivalKey, festival.year, festival.version,
       festival.startDate, festival.endDate, festival.unlockMode, JSON.stringify(festival),
     ),
-    insertTheme.bind(`${theme.siteKey}/${theme.themeKey}`, theme.siteKey, theme.themeKey, JSON.stringify(theme)),
+    ...validThemes.map((theme) => insertTheme.bind(
+      `${theme.siteKey}/${theme.themeKey}`, theme.siteKey, theme.themeKey, JSON.stringify(theme),
+    )),
   ]);
   console.info("Local D1 fixtures are ready.");
 } finally {

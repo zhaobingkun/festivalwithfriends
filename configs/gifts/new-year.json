@@ -1,0 +1,12 @@
+{
+  "gift-box": { "name": "Midnight parcel", "image": "/gifts/gift-box.webp", "animationKey": "sparkles" },
+  "star": { "name": "Starlight box", "image": "/gifts/star.webp", "animationKey": "sparkles" },
+  "firework": { "name": "Fireworks box", "image": "/gifts/firework.webp", "animationKey": "fireworks" },
+  "letter": { "name": "Sealed letter", "image": "/gifts/letter.webp", "animationKey": "hearts" },
+  "gold-box": { "name": "Golden ribbon", "image": "/gifts/gold-box.webp", "animationKey": "sparkles" },
+  "silver-box": { "name": "Silver ribbon", "image": "/gifts/silver-box.webp", "animationKey": "snow" },
+  "ribbon-box": { "name": "Velvet bow", "image": "/gifts/ribbon-box.webp", "animationKey": "confetti" },
+  "confetti-box": { "name": "Confetti parcel", "image": "/gifts/confetti-box.webp", "animationKey": "confetti" },
+  "heart-box": { "name": "Rose heart box", "image": "/gifts/heart-box.webp", "animationKey": "hearts" },
+  "snow-box": { "name": "Winter flurry", "image": "/gifts/snow-box.webp", "animationKey": "snow" }
+}
