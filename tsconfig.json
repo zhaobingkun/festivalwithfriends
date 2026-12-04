@@ -11,6 +11,7 @@
   "include": [
     ".wrangler/runtime.d.ts",
     "apps/web/worker.ts",
+    "apps/web/staging-worker.ts",
     "apps/api/src/**/*.ts",
     "packages/*/src/**/*.ts",
     "tests/**/*.ts",

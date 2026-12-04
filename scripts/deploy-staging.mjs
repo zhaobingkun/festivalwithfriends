@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import ts from "typescript";
 
@@ -18,13 +19,23 @@ const apiPath = resolve(values["api-config"]);
 const webPath = resolve(values["web-config"]);
 const wrangler = resolve("node_modules/wrangler/bin/wrangler.js");
 
-async function readConfig(path) {
+async function readConfig(path, role) {
   const parsed = ts.parseConfigFileTextToJson(path, await readFile(path, "utf8"));
   if (parsed.error) throw new Error("Invalid Wrangler configuration.");
   const config = parsed.config;
-  if (config.vars?.APP_ENV !== "staging" || config.workers_dev !== false || config.preview_urls !== false ||
+  const allowWorkersDev = role === "web" && config.workers_dev === true;
+  if (config.vars?.APP_ENV !== "staging" || (config.workers_dev !== false && !allowWorkersDev) || config.preview_urls !== false ||
       !config.name?.endsWith("-staging") || Object.keys(config.env ?? {}).length > 0) {
     throw new Error("Use a staging-only Worker configuration with public worker previews disabled.");
+  }
+  if (allowWorkersDev) {
+    const entry = fileURLToPath(new URL("../apps/web/staging-worker.ts", import.meta.url));
+    const hosts = Object.keys(config.vars.SITE_HOSTS ?? {});
+    if (!config.main || resolve(dirname(path), config.main) !== entry || config.assets?.run_worker_first !== true ||
+        config.route || config.routes?.length || hosts.length !== 1 ||
+        !/^[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/.test(hosts[0]) || !hosts[0].startsWith(config.name + ".")) {
+      throw new Error("The workers.dev staging hostname requires the restricted Web entry point and no extra routes.");
+    }
   }
   return config;
 }
@@ -39,7 +50,7 @@ function run(args, { json = false } = {}) {
   return json ? JSON.parse(result.stdout) : undefined;
 }
 
-const [api, web] = await Promise.all([readConfig(apiPath), readConfig(webPath)]);
+const [api, web] = await Promise.all([readConfig(apiPath, "api"), readConfig(webPath, "web")]);
 const databases = api.d1_databases ?? [];
 const [db] = databases;
 if (web.name === api.name || databases.length !== 1 || db.binding !== "DB" ||
@@ -80,6 +91,12 @@ if (values.apply) {
   const registered = new Map(hostRows.results.map(({ hostname, site_key: key }) => [hostname, key]));
   if (hostMappings.some(([hostname, key]) => registered.get(hostname) !== key)) {
     throw new Error("The staging hostname mappings must already exist in the isolated D1 database.");
+  }
+  if (web.workers_dev) {
+    const secrets = run(["secret", "list", "--config", webPath], { json: true });
+    if (!secrets.some(({ name, type }) => name === "STAGING_ACCESS_HASH" && type === "secret_text")) {
+      throw new Error("Install the staging Web access secret before enabling workers.dev.");
+    }
   }
 }
 

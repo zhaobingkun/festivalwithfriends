@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { setTimeout as wait } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { startLocalWorker } from "../tests/helpers/local-worker.mjs";
+import { stagingClient } from "./staging-client.mjs";
 
-const { values } = parseArgs({ options: { seconds: { type: "string", default: "300" } } });
+const { values } = parseArgs({ options: { seconds: { type: "string", default: "300" }, staging: { type: "boolean" } } });
 const seconds = Number(values.seconds);
 if (!Number.isSafeInteger(seconds) || seconds < 10 || seconds > 300) {
   throw new Error("Run with --seconds between 10 and 300.");
@@ -11,14 +12,19 @@ if (!Number.isSafeInteger(seconds) || seconds < 10 || seconds > 300) {
 
 const visitors = 50;
 const pace = 5000;
-const { origin, child: fixture, close } = await startLocalWorker();
+const staging = values.staging ? await stagingClient() : undefined;
+const fixture = staging ? undefined : await startLocalWorker();
+const origin = staging?.origin ?? fixture.origin;
+let stopped = false;
 function stop() {
-  fixture.kill("SIGTERM");
+  stopped = true;
+  fixture?.child.kill("SIGTERM");
 }
 process.on("SIGINT", stop);
 process.on("SIGTERM", stop);
 
 async function request(path, payload, cookie) {
+  if (staging) return staging.request(path, { payload, cookie });
   return fetch(origin + path, {
     method: payload ? "POST" : "GET",
     headers: { ...(payload && { origin, "content-type": "application/json" }), ...(cookie && { cookie }) },
@@ -34,19 +40,29 @@ function endpointCookie(response, prefix) {
   return cookie.split(";", 1)[0];
 }
 
+let remoteCleanup;
 try {
+  if (staging) {
+    const denied = await staging.request("/api/v1/_health", { authenticate: false });
+    assert.equal(denied.status, 401, "The staging endpoint must require authentication.");
+    await denied.arrayBuffer();
+  }
   const created = await request("/api/v1/calendars", {
     festivalId: "new-year-2027", themeId: "midnight-gold", timezone: "UTC",
-    nickname: "Load fixture", title: "Local rehearsal calendar", allowAnonymous: true,
+    nickname: "Load fixture", title: "Load rehearsal calendar", allowAnonymous: true,
   });
   assert.equal(created.status, 201, "The synthetic calendar did not create.");
   const ownerCookie = endpointCookie(created, "__Host-ff_manage_");
   const { data: { slug } } = await created.json();
   const apiPath = `/api/v1/calendars/${slug}`;
+  if (staging) remoteCleanup = () => staging.request(apiPath, { method: "DELETE", cookie: ownerCookie });
   const webPath = `/c/${slug}`;
   const publicCalendar = await request(apiPath);
   const { data: { slots } } = await publicCalendar.json();
   assert.equal(slots.length, 8);
+  const owner = await request(`/api/v1/manage/${slug}`, undefined, ownerCookie);
+  assert.equal(owner.status, 200);
+  const { data: { slots: ownerSlots } } = await owner.json();
 
   const guestCookies = await Promise.all(slots.map(async () => {
     const view = await request(webPath);
@@ -64,7 +80,8 @@ try {
   ];
   const start = performance.now();
   const deadline = start + seconds * 1000;
-  console.log(`Measuring ${visitors} local virtual visitors for ${seconds} seconds.`);
+  const environment = staging ? "Cloudflare staging via HTTPS" : "local workerd and D1 on loopback";
+  console.log(`Measuring ${visitors} virtual visitors for ${seconds} seconds on ${environment}.`);
 
   async function measure(name, target, expected, payload, cookie) {
     const started = performance.now();
@@ -84,13 +101,14 @@ try {
   }
 
   async function visit(id) {
-    for (let wave = 0; !fixture.killed && performance.now() < deadline; wave++) {
+    for (let wave = 0; !stopped && performance.now() < deadline; wave++) {
       if (wave === 0 && id < slots.length) {
         await measure("sendGift", apiPath + "/gifts", 201, {
           slotId: slots[id].id, anonymous: true, message: "Synthetic rehearsal wish", giftType: "gift-box",
         }, guestCookies[id]);
       } else if (wave === 1 && id < 5) {
-        await measure("openGift", `${apiPath}/slots/${slots[id].id}/open`, 200, {}, ownerCookie);
+        const eligible = ownerSlots[id].unlockAt * 1000 <= Date.now();
+        await measure(eligible ? "openGift" : "lockedGift", `${apiPath}/slots/${slots[id].id}/open`, eligible ? 200 : 403, {}, ownerCookie);
       } else {
         const [name, target] = reads[(id + wave) % reads.length];
         await measure(name, target, 200);
@@ -115,15 +133,20 @@ try {
   const all = summarize([...samples.values()].flat());
   const core = summarize([...samples].filter(([name]) => name !== "sharedHtml").flatMap(([, rows]) => rows));
   const report = {
-    environment: "local workerd and D1 on loopback",
+    environment,
     plannedSeconds: seconds, elapsedSeconds: Number(((performance.now() - start) / 1000).toFixed(1)),
     visitors, peakInFlight: peak, all, core,
     endpoints: Object.fromEntries([...samples].map(([name, rows]) => [name, summarize(rows)])),
   };
   console.log(JSON.stringify(report, null, 2));
-  if (fixture.killed || !all.requests || all.unexpected / all.requests >= 0.01 || core.p95Ms >= 800) process.exitCode = 1;
+  if (stopped || !all.requests || all.unexpected / all.requests >= 0.01 || core.p95Ms >= 800) process.exitCode = 1;
 } finally {
   process.removeListener("SIGINT", stop);
   process.removeListener("SIGTERM", stop);
-  await close();
+  if (remoteCleanup) {
+    const response = await remoteCleanup();
+    assert.equal(response.status, 200, "The synthetic staging calendar could not be cleaned up.");
+    await response.arrayBuffer();
+  }
+  await fixture?.close();
 }

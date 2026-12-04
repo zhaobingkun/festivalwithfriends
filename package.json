@@ -24,10 +24,12 @@
     "reports:local": "node scripts/moderation.mjs",
     "cleanup:local": "node scripts/cleanup.mjs",
     "load:local": "node scripts/load-local.mjs",
+    "load:staging": "node scripts/load-local.mjs --staging",
     "deploy:staging": "node scripts/deploy-staging.mjs",
     "rollback:local": "node scripts/rehearse-rollback.mjs",
     "perf:local": "node scripts/mobile-local.mjs",
-    "smoke:launch:local": "node scripts/launch-local.mjs"
+    "smoke:launch:local": "node scripts/launch-local.mjs",
+    "smoke:staging": "node scripts/smoke-staging.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",

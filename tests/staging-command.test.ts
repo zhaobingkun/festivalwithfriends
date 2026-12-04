@@ -31,6 +31,14 @@ it("staging packaging defaults to dry-run and placeholders cannot trigger any Wr
     expect(blocked.status).toBe(1);
     expect(blocked.stdout).toBe("");
     expect(blocked.stderr).toContain("Set the approved staging account");
+
+    const webConfig = join(sandbox, "apps/web/wrangler.staging.jsonc");
+    const web = await readFile(webConfig, "utf8");
+    await writeFile(webConfig, web.replace('"workers_dev": false', '"workers_dev": true'));
+    const unguarded = spawnSync(process.execPath, [command, "--dry-run"], { cwd: sandbox, encoding: "utf8" });
+    expect(unguarded.status).toBe(1);
+    expect(unguarded.stdout).toBe("");
+    expect(unguarded.stderr).toContain("requires the restricted Web entry point");
   } finally {
     await rm(sandbox, { recursive: true, force: true });
   }

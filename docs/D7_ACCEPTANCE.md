@@ -119,6 +119,17 @@
 
 ## 远程 staging 发布与回滚
 
+### workers.dev 入口与剩余验收
+
+负责人选择 Cloudflare 自带的 [workers.dev 测试入口](https://festival-web-staging.bingkun-zhao.workers.dev)。Cloudflare Access 在该账号尚未启用，使用 staging 专用 Worker 入口，在任何页面、API 或静态资源之前校验 HTTPS 临时口令。Cloudflare 仅存口令校验哈希。登录资料保存在本机忽略目录 `.wrangler/staging/web-credentials.json`，文件权限为 0600。API Worker 的公开地址和两套公开预览保持关闭。 [Cloudflare Basic Auth 示例](https://developers.cloudflare.com/workers/examples/basic-auth/) · [workers.dev 访问控制](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/)
+
+- Web 当前版本 `0f5c6a54-8813-47ee-891c-18dbd23a73e9`，启动 99 ms。API 当前版本 `2cd22b49-a821-4bd6-bc92-0c109b321856`，启动 50 ms。
+- D1 登记该测试域名为该站主域，导入一期 New Year 2027 配置，广告关闭。云端 D1 SQL 导出大小 15,635 字节，在本地 SQLite 验证了主域、活动日期和外键。
+- 口令逻辑通过 Vitest 和本地 workerd HTTPS 验证。匿名页面、健康 API、静态分享图均返回 401，合成凭证下均返回 200。完整回归为 Vitest 44 项和 Playwright 20 项，构建、类型和 lint 均通过。
+- Cloudflare API 确认 Web workers.dev 已开启，API workers.dev 和两套预览关闭。本机直连与指定解析地址的 HTTPS 测试出现 TLS 重置或超时，因此尚未验证公网口令响应、远程核心流程、5 分钟负载及应用版本回滚。
+
+网络可达后运行 `pnpm smoke:staging` 再运行 `pnpm load:staging`。脚本只访问已配置且受口令保护的专用 staging 域名。版本回滚须使用同样配置了口令入口的可用版本。无域名的初始 Web 版本仅可用于关闭入口后的初始状态复原。
+
 ### 2026-12-04 实际资源与验收状态
 
 负责人已授权 staging。Wrangler 在已登录账号下证实同名资源不存在，随后创建独立资源。两套实际绑定配置保存在本机忽略目录 `.wrangler/staging/`，仓库中的配置样板继续保留占位值。
@@ -130,7 +141,7 @@
 | Web Worker | `festival-web-staging`，初始版本 `24577555-2590-4a97-a23c-e0f6c5995f89`。绑定私有 API，Cloudflare 接收 35 个独立静态资产。解压大小 5,715.89 KiB，启动 222 ms。 |
 | 入口与备份 | 两套 Worker 的公开预览和 workers.dev 关闭，无已绑定的域名。初始化前的 D1 Time Travel 书签在本机忽略目录。 |
 
-两套脚本的解压大小均通过 Cloudflare 的现行限制。下一步需要负责人提供或确认 staging 子域名。站点 SQL 导入、Web 域名绑定、端到端功能、云端负载和具备相同域名配置的版本回退仍待验收。 [Workers 平台限制](https://developers.cloudflare.com/workers/platform/limits/) · [Worker 自定义域名](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)
+两套脚本的解压大小均通过 Cloudflare 的现行限制。这些版本是绑定测试域名前的初始记录。 [Workers 平台限制](https://developers.cloudflare.com/workers/platform/limits/) · [Worker 自定义域名](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)
 
 ### 待确认的资源
 
@@ -139,7 +150,7 @@
 | 授权范围 | 已获本项目 staging 授权。生产部署与任何付费服务另行确认。 |
 | Worker | 两套 staging Worker 已在同一账号创建，已记录初始版本。 |
 | D1 | 已创建独立数据库并完成迁移。仓库样板中的全零 UUID 是占位值。 |
-| 域名 | staging 主机名及站点键。Web 的 `SITE_HOSTS` 与 staging D1 的域名登记必须一致。明确 Web 路由与访问控制，API 保持私有。 |
+| 域名 | 用户已选 `workers.dev`，Web 和 D1 的域名一致。本机 HTTPS 连通性待恢复。 |
 | 凭证 | Cloudflare 操作凭证和 staging 专用 `RATE_LIMIT_HMAC_KEY` 由本机受控环境或 Cloudflare 管理。 |
 
 ### 执行顺序

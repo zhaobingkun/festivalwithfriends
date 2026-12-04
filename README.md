@@ -128,3 +128,5 @@ pnpm smoke:launch:local
 版本回滚需要在另一个目录构建前一 Git 版本。脚本验证从当前版本切回前一版本、重新前进，以及将回滚前的备份导入全新的本地 D1。新赠送同时校验礼盒与关联动画的配置，历史礼物保留原有拆礼效果。具体结果、远程 staging 前置条件和回滚步骤见 [D7 验收与发布手册](docs/D7_ACCEPTANCE.md)。
 
 `pnpm smoke:launch:local` 使用原始首发日期和全新的隔离 D1，验证初始化 SQL 可重复导入、站点隔离、创建和赠送规则。准备 staging 数据时，可用 `pnpm db:seed:staging:sql <已确认的 staging 主机名>` 生成可审阅的 SQL 文件。此命令只输出 SQL，不访问 Cloudflare。远程导入按发布手册另行授权。
+
+`pnpm smoke:staging` 和 `pnpm load:staging` 仅访问当前项目受口令保护的 `workers.dev` 测试入口，读取本机忽略目录中的地址与凭证。前者使用合成日历和祝福验证核心流程，后者默认用 50 个虚拟访客运行 5 分钟，并在结束后清理本次压测日历。远程入口、凭证位置及当前连通性见 [D7 验收结果](docs/D7_ACCEPTANCE.md#workersdev-入口与剩余验收)。

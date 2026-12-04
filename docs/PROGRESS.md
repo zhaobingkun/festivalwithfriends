@@ -1,11 +1,19 @@
 # 开发进度与沟通记录
 
+## 2026-12-04 受保护的 workers.dev 测试入口
+
+- 用户选择第 2 种方案，使用 Cloudflare 自带的 `workers.dev`。账号尚未启用 Cloudflare Access，采用仅供 staging Web Worker 的临时 HTTPS 口令。Cloudflare 上只保存 SHA-256 校验值，明文凭证留在本机权限受限的忽略目录。
+- 已导入一期数据并部署 `https://festival-web-staging.bingkun-zhao.workers.dev`。Cloudflare API 回读确认 Web 入口已启用，API Worker 和两套预览仍关闭。Staging 广告关闭，模版日期保留原值。
+- 本地回环 HTTPS 通过真实 Worker 验证，首页、健康 API 和静态分享图无凭证返回 401，有凭证返回 200。lint、类型检查、Vitest 44 项、Playwright 20 项及 Worker 构建通过。远程 D1 的 15,635 字节 SQL 备份已在本地 SQLite 中验证域名、活动日期和外键。
+- 本机通过 DNS 与直接指定解析地址的 HTTPS 测试均未收到远程 HTTP 响应，IPv4、IPv6 出现 TLS 重置或超时。远程端到端验收、负载和版本回滚待连接恢复。已请用户切换到可访问 `workers.dev` 的网络，或确认可用的自定义 staging 子域名。生产资源和套餐未变更。
+
 ## 2026-12-04 远程 staging 资源准备
 
 - 用户授权使用 Cloudflare staging。Wrangler 确认可用账号后，查明仓库样板的两套 Worker 和同名 D1 尚不存在，随后在该账号内创建了项目专用的 `festival-staging` D1，区域 WNAM。
 - 已应用四份迁移，复查无待执行项。远程外键检查为空，站点和日历表均为空。初始化前的 Time Travel 书签保存到本机忽略目录。
 - 上传了 `festival-api-staging` 和 `festival-web-staging` 的初始版本。Cloudflare 验证了 D1、私有 API 和静态资源绑定。两套 Worker 的 workers.dev 和公开预览均关闭，尚未绑定域名。API 的 staging 限流密钥已单独设置。
 - 已向用户请求确认 staging 子域名。收到后登记域名、导入一期配置、绑定 Web 入口，再完成云端功能、负载和回滚验收。生产资源未变更，未升级套餐。
+- 用户询问是否需要注册域名。Staging 可以复用同一 Cloudflare 账号下的现有子域名。若没有可用域名，可在用户确认后为 Web Worker 使用 Cloudflare 自带的 `workers.dev` 测试入口并配置访问控制。测试入口方案和正式域名待确认。
 
 ## 2026-12-04 首发配置空库演练
 
@@ -156,6 +164,6 @@
 | D4 礼物、管理与举报 | 已完成 | 送礼、解锁、管理、举报和并发通过本地验收。 |
 | D5 分享、SEO 和统计 | 已完成 | 本地验收通过；正式域名和账号接入待确认。 |
 | D6 安全与配置复用 | 已完成 | 本地安全、同域 14 格、配置快照和隔离清理均通过。 |
-| D7 staging 验收及回滚 | 本地通过，云端资源已准备 | 等待 staging 子域名。确认后初始化站点数据并完成远程功能、负载和回滚验收。 |
+| D7 staging 验收及回滚 | 本地通过，远程入口连接待恢复 | `workers.dev` 已部署并启用口令要求。恢复 HTTPS 连通性后执行远程功能、负载和回滚验收。 |
 
 V1.3 的 T01–T48 验收证据与待办见 [D7 验收与发布手册](D7_ACCEPTANCE.md)。
