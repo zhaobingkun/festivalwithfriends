@@ -24,11 +24,14 @@ export type Festival = {
 
 export type Feature = { key: string; enabled: boolean; allowed: boolean };
 
+export type Verification = { siteKey: string | null };
+
 export type SiteConfig = {
   name: string;
   festivals: Festival[];
   themes: Theme[];
   features: Feature[];
+  verification?: Verification | null;
 };
 
 export type Slot = { id: string; slotNo: number; localDate: string; filled: boolean };
@@ -58,6 +61,7 @@ export type OwnerSlot = Slot & {
 };
 
 export type GiftOptions = {
+  verification?: Verification | null;
   allowAnonymous: boolean;
   maxMessageLength: number;
   items: { key: string; artwork: GiftArtwork | null }[];

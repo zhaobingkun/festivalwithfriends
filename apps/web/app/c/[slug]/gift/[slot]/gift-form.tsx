@@ -1,8 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import { useActionState, useEffect, useRef, useState, type FormEvent } from "react";
+import { TurnstileChallenge } from "../../../../../components/turnstile-challenge";
 import type { GiftOptions } from "../../../../../lib/catalog";
 import { sendGift, type GiftState } from "./actions";
 
@@ -21,6 +21,7 @@ const initialState: GiftState = {};
 
 export function GiftForm({ slug, slotId, date, nickname, requestSeed, options, unavailable, templates }: Props) {
   const [state, action, pending] = useActionState(sendGift, initialState, `/c/${slug}/gift/${slotId}`);
+  const [verificationToken, setVerificationToken] = useState("");
   const [message, setMessage] = useState(state.values?.message ?? "");
   const [sender, setSender] = useState(state.values?.senderName ?? "");
   const [anonymous, setAnonymous] = useState(state.values?.anonymous ?? false);
@@ -42,8 +43,8 @@ export function GiftForm({ slug, slotId, date, nickname, requestSeed, options, u
     <h1 ref={resultHeading} tabIndex={-1}>Your wish was delivered</h1>
     <p>{nickname} can open it when this calendar day is ready.</p>
     <div className="hero-actions">
-      <Link className="button button-primary" href="/create?from=gift">Create your own calendar <span aria-hidden="true">↗</span></Link>
-      <Link className="text-link" href={`/c/${slug}`}>Back to calendar</Link>
+      <a className="button button-primary" href="/create?from=gift">Create your own calendar <span aria-hidden="true">↗</span></a>
+      <a className="text-link" href={`/c/${slug}`}>Back to calendar</a>
     </div>
   </section>;
 
@@ -52,7 +53,7 @@ export function GiftForm({ slug, slotId, date, nickname, requestSeed, options, u
       <h1>This day is unavailable</h1>
       <p>{unavailable}</p>
     </div>
-    <Link className="button button-secondary" href={`/c/${slug}`}>Back to calendar</Link>
+    <a className="button button-secondary" href={`/c/${slug}`}>Back to calendar</a>
   </>;
 
   function validate(event: FormEvent<HTMLFormElement>) {
@@ -67,7 +68,7 @@ export function GiftForm({ slug, slotId, date, nickname, requestSeed, options, u
 
   return <>
     <div className="interior-heading">
-      <Link className="text-link" href={`/c/${slug}`}>← Back to calendar</Link>
+      <a className="text-link" href={`/c/${slug}`}>← Back to calendar</a>
       <h1>Send a wish</h1>
       <p>{date} on {nickname}&apos;s calendar</p>
     </div>
@@ -113,9 +114,13 @@ export function GiftForm({ slug, slotId, date, nickname, requestSeed, options, u
           </div>
         </fieldset>
         <div className="gift-submit">
+          {options.verification && <>
+            <input type="hidden" name="turnstileToken" value={verificationToken} />
+            <TurnstileChallenge config={options.verification} action="gift" refresh={state} onToken={setVerificationToken} />
+          </>}
           <p className="field-help">Only the calendar owner will see your wish after it unlocks.</p>
           {state.error && <p ref={errorBox} role="alert" tabIndex={-1} className="form-error">{state.error}</p>}
-          <button className="button button-primary" type="submit" disabled={pending || !selectedWrapping}>
+          <button className="button button-primary" type="submit" disabled={pending || !selectedWrapping || Boolean(options.verification && !verificationToken)}>
             {pending ? "Sending your wish…" : "Send wish"}
           </button>
           <p className="sr-only" role="status">{pending ? "Sending your wish." : ""}</p>

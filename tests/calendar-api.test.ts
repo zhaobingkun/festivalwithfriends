@@ -3,6 +3,7 @@ import { api } from "../apps/api/src/app";
 import { hash, nowSeconds, opaqueToken } from "../apps/api/src/security";
 import { DisabledPaymentProvider, resolveMonetization } from "../packages/monetization/src/index";
 import { readCommercialConfig, updateCommercialConfig } from "../packages/monetization/src/admin";
+import { cleanupSite } from "../packages/database/src/cleanup";
 import { moderateReport } from "../packages/database/src/moderation";
 import { localDatabase } from "./helpers/local-db";
 
@@ -57,6 +58,7 @@ function request(path: string, options: {
   method?: string; payload?: unknown; cookies?: string; key?: string; crossSite?: boolean; originHeader?: string;
   clientIp?: string; environment?: string; testPayments?: boolean;
   adsApproved?: boolean; cmpReady?: boolean; ga4Approved?: boolean;
+  fetchSite?: string; turnstile?: boolean; missingSecret?: boolean;
 } = {}) {
   const requestOrigin = options.crossSite ? otherOrigin : origin;
   const headers = new Headers({
@@ -67,6 +69,7 @@ function request(path: string, options: {
   if (options.payload !== undefined) headers.set("Content-Type", "application/json");
   if (options.cookies) headers.set("Cookie", options.cookies);
   if (options.key) headers.set("Idempotency-Key", options.key);
+  if (options.fetchSite) headers.set("Sec-Fetch-Site", options.fetchSite);
   return api.fetch(new Request(`${requestOrigin}/api/v1${path}`, {
     method,
     body: options.payload === undefined ? undefined : JSON.stringify(options.payload),
@@ -78,6 +81,8 @@ function request(path: string, options: {
     RATE_LIMIT_HMAC_KEY: "test-only-fixed-hmac",
     ALLOW_TEST_PAYMENTS: options.testPayments,
     ADS_APPROVED: options.adsApproved, ADS_CMP_READY: options.cmpReady, GA4_APPROVED: options.ga4Approved,
+    TURNSTILE_ENABLED: options.turnstile, TURNSTILE_SITE_KEY: "synthetic-test-site-key",
+    TURNSTILE_SECRET_KEY: options.missingSecret ? undefined : "synthetic-test-secret-key",
   });
 }
 
@@ -449,6 +454,10 @@ describe("D4 gift and management API on local D1", () => {
 
     const deleted = await request(calendar.base, { method: "DELETE", cookies: calendar.cookie });
     expect(deleted.status).toBe(200);
+    const deletedCookie = deleted.headers.get("set-cookie")?.split(";").map((part) => part.trim());
+    expect(deletedCookie).toEqual(expect.arrayContaining([
+      `__Host-ff_manage_${calendar.data.slug}=`, "Max-Age=0", "Path=/", "Secure", "HttpOnly", "SameSite=Lax",
+    ]));
     await expectCode(await request(calendar.base), 404, "NOT_FOUND");
     for (const table of ["calendar_slots", "calendar_access", "reports", "gift_quotas"]) {
       expect(await db.prepare(`SELECT COUNT(*) AS value FROM ${table} WHERE calendar_id = ?`).bind(calendar.id).first("value")).toBe(0);
@@ -626,4 +635,209 @@ describe("D5 sharing, analytics and advertising decisions on local D1", () => {
     }
     expect(await placement("/", approved)).toBeNull();
   }, 15_000);
+});
+
+function mockSiteverify(handler: (parameters: URLSearchParams) => Response | Promise<Response>) {
+  const fetchOriginal = globalThis.fetch;
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (resource, init) => {
+    const url = resource instanceof Request ? resource.url : String(resource);
+    if (url === "https://challenges.cloudflare.com/turnstile/v0/siteverify") {
+      expect(init?.redirect).toBe("error");
+      expect(init?.signal).toBeDefined();
+      expect(init?.body).toBeInstanceOf(URLSearchParams);
+      return handler(init!.body as URLSearchParams);
+    }
+    return fetchOriginal(resource, init);
+  });
+}
+
+describe("D6 security and local operations", () => {
+  it("requires exact write origin and returns only sanitized request metadata on errors", async () => {
+    for (const options of [{ originHeader: "null" }, { originHeader: "https://festivals.test.example" },
+      { originHeader: "https://festivals.test:444" }, { fetchSite: "same-site" }]) {
+      const response = await request("/calendars", { payload: input, ...options });
+      expect(response.status).toBe(403);
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(response.headers.get("x-robots-tag")).toBe("noindex");
+      expect(await response.json()).toEqual({
+        error: { code: "FORBIDDEN", message: expect.any(String), requestId: response.headers.get("x-request-id") },
+      });
+    }
+  });
+
+  it("rejects missing, declined, expired, mismatched action and mismatched hostname challenges", async () => {
+    const before = await eventCount("calendar_created");
+    let calls = 0;
+    const mock = mockSiteverify((parameters) => {
+      calls++;
+      expect(parameters.get("secret")).toBe("synthetic-test-secret-key");
+      expect(parameters.has("remoteip")).toBe(false);
+      switch (parameters.get("response")) {
+        case "declined": return Response.json({ success: false, "error-codes": ["invalid-input-response"] });
+        case "expired": return Response.json({ success: false, "error-codes": ["timeout-or-duplicate"] });
+        case "different-host": return Response.json({ success: true, action: "create", hostname: "other.test" });
+        default: return Response.json({ success: true, action: "gift", hostname: "festivals.test" });
+      }
+    });
+    try {
+      const options = { turnstile: true };
+      await expectCode(await request("/calendars", { ...options, payload: input }), 403, "VERIFICATION_FAILED");
+      expect(calls).toBe(0);
+      for (const turnstileToken of ["declined", "expired", "different-host", "different-purpose"]) {
+        await expectCode(await request("/calendars", { ...options, payload: { ...input, turnstileToken } }), 403, "VERIFICATION_FAILED");
+      }
+      expect(calls).toBe(4);
+      expect(await eventCount("calendar_created")).toBe(before);
+      expect((await request("/calendars", { payload: input })).status).toBe(201);
+      expect(calls).toBe(4);
+      const clientIp = "203.0.113.71";
+      const throttled = { turnstile: true, clientIp, payload: { ...input, turnstileToken: "declined" } };
+      for (let attempt = 0; attempt < 10; attempt++) {
+        await expectCode(await request("/calendars", throttled), 403, "VERIFICATION_FAILED");
+      }
+      await expectCode(await request("/calendars", throttled), 429, "RATE_LIMITED");
+      expect(calls).toBe(14);
+      const cfg = await request("/site/config", options);
+      expect(await cfg.json()).toMatchObject({ data: { verification: { siteKey: "synthetic-test-site-key" } } });
+    } finally {
+      mock.mockRestore();
+    }
+  });
+
+  it("pauses enabled writes and preserves reading and owner edits on provider outage", async () => {
+    const calendar = await giftCalendar();
+    const { id: slotId } = calendar.slots[0];
+    const beforeCreate = await eventCount("calendar_created");
+    const beforeGift = await eventCount("gift_sent");
+    const mock = mockSiteverify((parameters) => {
+      if (parameters.get("response") === "synthetic-expired-connection") throw new DOMException("redact this", "TimeoutError");
+      if (parameters.get("response") === "service-error") return new Response("unavailable", { status: 503 });
+      return Response.json({ success: false, "error-codes": ["internal-error"] });
+    });
+    const log = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      for (const turnstileToken of ["synthetic-expired-connection", "service-error", "internal-error"]) {
+        const opts = { turnstile: true };
+        await expectCode(await request("/calendars", { ...opts, payload: { ...input, turnstileToken } }),
+          503, "VERIFICATION_UNAVAILABLE");
+        await expectCode(await request(`${calendar.base}/gifts`, {
+          ...opts, payload: { ...signedWish, slotId, turnstileToken },
+        }), 503, "VERIFICATION_UNAVAILABLE");
+      }
+      await expectCode(await request("/calendars", { payload: input, turnstile: true, missingSecret: true }),
+        503, "VERIFICATION_UNAVAILABLE");
+      expect((await request(calendar.base, { turnstile: true })).status).toBe(200);
+      expect((await request(calendar.base, {
+        method: "PATCH", cookies: calendar.cookie, payload: { title: "Readable during verification outage" }, turnstile: true,
+      })).status).toBe(200);
+      expect(await eventCount("calendar_created")).toBe(beforeCreate);
+      expect(await eventCount("gift_sent")).toBe(beforeGift);
+      for (const [message] of log.mock.calls) {
+        expect(Object.keys(JSON.parse(message as string)).sort()).toEqual(["elapsedMs", "requestId", "status"]);
+      }
+      expect(log).toHaveBeenCalledTimes(7);
+    } finally {
+      log.mockRestore();
+      mock.mockRestore();
+    }
+  });
+
+  it("creates a calendar with valid verification and replays the original idempotent response", async () => {
+    let calls = 0;
+    const mock = mockSiteverify(() => {
+      calls++;
+      return Response.json({ success: true, hostname: "festivals.test", action: "create" });
+    });
+    try {
+      const key = crypto.randomUUID();
+      const token = crypto.randomUUID();
+      const response = await request("/calendars", { turnstile: true, key, payload: { ...input, turnstileToken: token } });
+      expect(response.status).toBe(201);
+      const { data } = await response.json<{ data: Created }>();
+      const retried = await request("/calendars", { turnstile: true, key, payload: input, cookies: cookie(response, data.slug) });
+      expect(retried.status).toBe(200);
+      expect(await retried.json()).toMatchObject({ data: { slug: data.slug } });
+      expect(calls).toBe(1);
+    } finally {
+      mock.mockRestore();
+    }
+  });
+
+  it("redeems a verification hash once even if the provider accepts two simultaneous verifications", async () => {
+    const calendar = await giftCalendar();
+    const token = crypto.randomUUID();
+    const mock = mockSiteverify(() => Response.json({ success: true, hostname: "festivals.test", action: "gift" }));
+    try {
+      const submits = Array.from({ length: 2 }, (_, index) => ({
+        key: crypto.randomUUID(), cookies: visitor(), turnstile: true,
+        payload: { ...signedWish, slotId: calendar.slots[index].id, turnstileToken: token },
+      }));
+      const results = await Promise.all(submits.map((options) => request(`${calendar.base}/gifts`, options)));
+      const winner = results.findIndex(({ status }) => status === 201);
+      expect(winner).not.toBe(-1);
+      expect(results.filter(({ status }) => status === 201)).toHaveLength(1);
+      await expectCode(results[1 - winner], 403, "VERIFICATION_FAILED");
+      expect((await request(`${calendar.base}/gifts`, {
+        ...submits[winner], payload: { ...submits[winner].payload, turnstileToken: undefined },
+      })).status).toBe(200);
+      expect(await db.prepare("SELECT key_hash FROM idempotency_keys WHERE scope = 'turnstile' AND site_id = ? AND resource_id = 'gift'")
+        .bind(siteId).first("key_hash")).toBe(await hash(token));
+    } finally {
+      mock.mockRestore();
+    }
+  });
+
+  it("previews and applies retention to one isolated site, including linked rows and orphanable receipts", async () => {
+    const now = nowSeconds();
+    const baseline = await cleanupSite(db, { siteId, now, retentionDays: 365 });
+    const expired = await giftCalendar();
+    const active = await giftCalendar();
+    const other = await request("/calendars", { payload: input, crossSite: true });
+    const { data: { slug: otherSlug } } = await other.json<{ data: Created }>();
+    const old = now - 365 * 86400;
+    const slotId = expired.slots[0].id;
+    expect((await send(expired.base, slotId)).status).toBe(201);
+    await db.batch([
+      db.prepare("UPDATE calendars SET closes_at = ? WHERE id = ? OR slug = ?").bind(old, expired.id, otherSlug),
+      db.prepare("UPDATE calendar_access SET expires_at = ? WHERE calendar_id = ? AND kind = 'session'").bind(now, active.id),
+      db.prepare("INSERT INTO request_limits (site_id,action,subject,used,expires_at) VALUES (?,'create','fixture',1,?)").bind(siteId, now),
+      db.prepare("INSERT INTO request_limits (site_id,action,subject,used,expires_at) VALUES ('site-b','create','fixture',1,?)").bind(now),
+      db.prepare("INSERT INTO idempotency_keys VALUES (?,'create','expired-receipt','synthetic',?,?)")
+        .bind(siteId, active.id, now - 86400),
+    ]);
+    const plan = await cleanupSite(db, { siteId, now, retentionDays: 365 });
+    expect(plan).toMatchObject({
+      mode: "dry-run", calendars: baseline.calendars + 1, sessions: baseline.sessions + 1,
+      idempotencyKeys: baseline.idempotencyKeys + 3, rateLimits: baseline.rateLimits + 1,
+    });
+    expect((await request(expired.base)).status).toBe(200);
+    const applied = await cleanupSite(db, { siteId, now, retentionDays: 365, apply: true });
+    expect(applied).toEqual({ ...plan, mode: "apply" });
+    expect((await request(expired.base)).status).toBe(404);
+    expect((await request(active.base)).status).toBe(200);
+    expect((await request(`/calendars/${otherSlug}`, { crossSite: true })).status).toBe(200);
+    expect(await db.prepare("SELECT id FROM gifts WHERE slot_id = ?").bind(slotId).first()).toBeNull();
+    expect(await db.prepare("SELECT subject FROM request_limits WHERE site_id = 'site-b' AND subject = 'fixture'").first()).toBeTruthy();
+    expect(await cleanupSite(db, { siteId, now, retentionDays: 365, apply: true }))
+      .toMatchObject({ calendars: 0, sessions: 0, idempotencyKeys: 0, rateLimits: 0 });
+  });
+
+  it("keeps existing calendar dates and quotas after publishing a new festival revision", async () => {
+    const existing = await giftCalendar();
+    const changed = { ...fixture, version: 2, startDate: "2099-12-27", maxGiftsPerVisitor: 2 };
+    await db.prepare("INSERT INTO festivals VALUES (?,?,?,2099,2,?,?,?,?)")
+      .bind("site-a-festival-v2", siteId, changed.festivalKey, changed.startDate, changed.endDate, changed.unlockMode,
+        JSON.stringify(changed)).run();
+    const next = await giftCalendar();
+    expect(existing.slots).toHaveLength(8);
+    expect(next.slots).toHaveLength(6);
+    expect((await (await request(existing.base)).json<{ data: PublicCalendar }>()).data.slots).toEqual(existing.slots);
+    const { results } = await db.prepare("SELECT id, festival_id, max_gifts_per_visitor FROM calendars WHERE id IN (?,?)")
+      .bind(existing.id, next.id).all();
+    expect(results).toEqual(expect.arrayContaining([
+      { id: existing.id, festival_id: "site-a-festival", max_gifts_per_visitor: 3 },
+      { id: next.id, festival_id: "site-a-festival-v2", max_gifts_per_visitor: 2 },
+    ]));
+  });
 });

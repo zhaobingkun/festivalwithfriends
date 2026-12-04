@@ -31,7 +31,7 @@ export async function createCalendar(_previous: CreateState, data: FormData): Pr
 
   try {
     const key = await formRequestKey(seed, input);
-    const response = await submitApi("/api/v1/calendars", input, key);
+    const response = await submitApi("/api/v1/calendars", { ...input, turnstileToken: textField(data, "turnstileToken") || undefined }, key);
     if (!response.ok) return { values, error: await errorMessage(response) };
     const { data: result }: { data: CreateResult } = await response.json();
     await saveApiCookies(response);

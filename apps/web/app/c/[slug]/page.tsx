@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CalendarBoard } from "../../../components/calendar-board";
 import { ShareTools } from "../../../components/share-tools";
@@ -41,6 +40,6 @@ export default async function SharedCalendarPage({ params }: { params: Promise<{
       slots={calendar.slots} theme={calendar.theme} variant="public" publicSlug={!calendar.closed && calendar.status === "active" ? calendar.slug : undefined} />
     {origin && <ShareTools slug={calendar.slug} url={`${origin}/c/${calendar.slug}`} countView />}
     <ReportForm slug={calendar.slug} />
-    <div className="shared-footer"><Link className="button button-primary" href="/create">Create your own calendar <span aria-hidden="true">↗</span></Link></div>
+    <div className="shared-footer"><a className="button button-primary" href="/create">Create your own calendar <span aria-hidden="true">↗</span></a></div>
   </main>;
 }

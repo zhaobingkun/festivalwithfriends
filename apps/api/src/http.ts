@@ -11,11 +11,14 @@ export type ApiBindings = {
   ADS_APPROVED?: boolean;
   ADS_CMP_READY?: boolean;
   GA4_APPROVED?: boolean;
+  TURNSTILE_ENABLED?: boolean;
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_SECRET_KEY?: string;
 };
 
 export type ApiEnv = {
   Bindings: ApiBindings & { trustedSite: TrustedSite };
-  Variables: { site: typeof sites.$inferSelect };
+  Variables: { site: typeof sites.$inferSelect; requestId: string; startedAt: number };
 };
 
 type ErrorStatus = 400 | 401 | 403 | 404 | 409 | 410 | 413 | 429 | 503;
@@ -31,7 +34,7 @@ export const invalidInput = () => new ApiError(400, "INVALID_INPUT", "Check the 
 
 export function apiError(context: Context<ApiEnv>, error: ApiError) {
   return context.json({
-    error: { code: error.code, message: error.message, requestId: crypto.randomUUID() },
+    error: { code: error.code, message: error.message, requestId: context.get("requestId") },
   }, error.status);
 }
 

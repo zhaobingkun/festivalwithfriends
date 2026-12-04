@@ -7,6 +7,7 @@ import festival from "../../configs/festivals/new-year-2027.json" with { type: "
 
 const port = process.argv[2] ?? "8789";
 const publicationFixture = process.argv[3] === "--mock-vendors";
+const challengeFixture = process.argv[3] === "--mock-challenge";
 const directory = await mkdtemp(join(tmpdir(), "festival-e2e-"));
 const state = join(directory, "state");
 const wrangler = resolve("node_modules/wrangler/bin/wrangler.js");
@@ -23,7 +24,7 @@ process.on("SIGINT", stop);
 
 try {
   run(wrangler, "d1", "migrations", "apply", "DB", "--local", "-c", "apps/api/wrangler.jsonc", "--persist-to", state);
-  run("scripts/seed-local.mjs");
+  run("scripts/seed-local.mjs", "--validation");
 
   // Test fixtures always include both a past slot and a future slot.
   {
@@ -53,16 +54,21 @@ try {
 
   let webConfig = "apps/web/wrangler.jsonc";
   let apiConfig = "apps/api/wrangler.jsonc";
-  if (publicationFixture) {
+  if (publicationFixture || challengeFixture) {
     // Only Playwright tests with an external-request interception rule use these flags.
     const web = JSON.parse(await readFile(webConfig, "utf8"));
     const api = JSON.parse(await readFile(apiConfig, "utf8"));
     web.main = resolve("apps/web", web.main);
     web.assets.directory = resolve("apps/web", web.assets.directory);
-    web.vars = { APP_ENV: "production", SITE_HOSTS: { "127.0.0.1": festival.siteKey } };
+    if (publicationFixture) web.vars = { APP_ENV: "production", SITE_HOSTS: { "127.0.0.1": festival.siteKey } };
     api.main = resolve("apps/api", api.main);
     api.d1_databases[0].migrations_dir = resolve("migrations");
-    Object.assign(api.vars, { APP_ENV: "production", ADS_APPROVED: true, ADS_CMP_READY: true, GA4_APPROVED: true });
+    if (publicationFixture) Object.assign(api.vars, {
+      APP_ENV: "production", ADS_APPROVED: true, ADS_CMP_READY: true, GA4_APPROVED: true,
+    });
+    if (challengeFixture) Object.assign(api.vars, {
+      TURNSTILE_ENABLED: true, TURNSTILE_SITE_KEY: "synthetic-challenge-site-key", TURNSTILE_SECRET_KEY: "synthetic-challenge-secret",
+    });
     webConfig = join(directory, "web.json");
     apiConfig = join(directory, "api.json");
     await Promise.all([writeFile(webConfig, JSON.stringify(web)), writeFile(apiConfig, JSON.stringify(api))]);

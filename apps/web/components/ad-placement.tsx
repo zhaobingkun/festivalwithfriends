@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { attachDocumentNonce } from "../lib/script-nonce";
 import { permitsAdvertising, type AdConsentValues } from "../lib/ad-consent";
 
 type Callback = { CONSENT_API_READY?: () => void; CONSENT_MODE_DATA_READY?: () => void };
@@ -71,6 +72,7 @@ export function AdPlacement({ publisherId, slot }: { publisherId: string; slot: 
     script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${publisherId}`;
     script.onload = () => { if (active) setLoaded(true); };
     script.onerror = () => { if (active) setLoaded(false); };
+    attachDocumentNonce(script);
     document.head.append(script);
     return () => {
       active = false;

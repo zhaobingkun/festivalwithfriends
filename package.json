@@ -20,7 +20,8 @@
     "db:migrate:local": "wrangler d1 migrations apply DB --local -c apps/api/wrangler.jsonc --persist-to .wrangler/state",
     "db:seed:local": "node scripts/seed-local.mjs",
     "commercial:local": "node scripts/commercial-config.mjs",
-    "reports:local": "node scripts/moderation.mjs"
+    "reports:local": "node scripts/moderation.mjs",
+    "cleanup:local": "node scripts/cleanup.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",

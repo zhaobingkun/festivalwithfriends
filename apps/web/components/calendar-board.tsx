@@ -1,5 +1,4 @@
 import Image from "next/image";
-import Link from "next/link";
 import type { CSSProperties } from "react";
 import { formatDate, type GiftArtwork, type Slot, type Theme } from "../lib/catalog";
 
@@ -41,7 +40,7 @@ export function CalendarBoard({ title, subtitle, slots, theme, artwork = [], pub
             </>;
             return <li key={slot.id} className={`calendar-window${slot.filled ? " is-filled" : ""}`}>
               {publicSlug && !slot.filled
-                ? <Link href={`/c/${publicSlug}/gift/${slot.id}`} aria-label={`Send a wish for ${date}`} className="window-content window-link">{inside}</Link>
+                ? <a href={`/c/${publicSlug}/gift/${slot.id}`} aria-label={`Send a wish for ${date}`} className="window-content window-link">{inside}</a>
                 : <div className="window-content">{inside}</div>}
             </li>;
           })}

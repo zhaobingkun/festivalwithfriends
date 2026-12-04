@@ -1,0 +1,11 @@
+{
+  "siteKey": "new-year",
+  "themeKey": "rose-letter",
+  "name": "Rose Letter",
+  "description": "A rose and ink palette for notes from friends.",
+  "colors": {
+    "background": "#392038",
+    "accent": "#F4A6B8",
+    "text": "#FFF1F2"
+  }
+}

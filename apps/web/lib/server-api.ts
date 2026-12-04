@@ -26,6 +26,8 @@ export async function siteApi(path: string, init?: RequestInit, options: { cooki
   if (init?.method === "POST") {
     const requestOrigin = request.get("origin");
     if (requestOrigin) forward.set("Origin", requestOrigin);
+    const fetchSite = request.get("Sec-Fetch-Site");
+    if (fetchSite) forward.set("Sec-Fetch-Site", fetchSite);
     const ip = request.get("CF-Connecting-IP");
     if (ip) forward.set("CF-Connecting-IP", ip);
   }

@@ -7,7 +7,7 @@ import { configKey } from "@festival/festival-config";
 import { ownerCalendarInfo, ownerRequired, ownerSessionSql, requireOwner, storedFestival } from "../calendar-store";
 import { ApiError, invalidInput, readJson, type ApiEnv } from "../http";
 import { getMonetization } from "../monetization";
-import { nowSeconds } from "../security";
+import { clearSession, nowSeconds } from "../security";
 import { giftScope } from "./gifts";
 
 export const managementRoutes = new Hono<ApiEnv>();
@@ -66,5 +66,6 @@ managementRoutes.delete("/calendars/:slug", async (context) => {
     DB.prepare(`DELETE FROM calendars WHERE ${guard}`).bind(...bound),
   ]);
   if (!removed.meta.changes) throw ownerRequired();
+  clearSession(context, calendar.slug);
   return context.json({ data: { deleted: true } });
 });

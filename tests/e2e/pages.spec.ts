@@ -123,13 +123,16 @@ test("sends private wishes, opens only unlocked days, and manages a calendar at 
   await expect(page.getByRole("heading", { name: "Your calendar is ready" })).toBeVisible();
   const manageUrl = await page.getByRole("link", { name: "Manage calendar" }).getAttribute("href");
   const shareUrl = await page.getByRole("textbox", { name: "Public calendar link" }).inputValue();
-  const wish = "Please keep this wish private. 🎁";
+  const wish = "Please keep this <b>wish</b> private. 🎁";
   const futureWish = "This future message must remain sealed.";
   const sender = await browser.newContext({ baseURL, viewport: { width: 320, height: 860 } });
   try {
     const guest = await sender.newPage();
     await guest.goto(shareUrl);
+    const issued = (await sender.cookies()).find(({ name }) => name === "__Host-ff_visitor");
+    expect(issued).toMatchObject({ secure: true, httpOnly: true, sameSite: "Lax", path: "/" });
     await guest.getByRole("link", { name: /Send a wish for/ }).first().click();
+    expect((await sender.cookies()).find(({ name }) => name === "__Host-ff_visitor")?.value).toBe(issued?.value);
     await noHorizontalScroll(guest);
     await guest.getByText("Get a writing prompt").click();
     await guest.locator(".wish-prompts button").first().click();
@@ -167,6 +170,7 @@ test("sends private wishes, opens only unlocked days, and manages a calendar at 
   await page.getByRole("button", { name: /Open wish for/ }).click();
   const opened = page.getByRole("dialog");
   await expect(opened.getByText(wish, { exact: true })).toBeVisible();
+  await expect(opened.locator(".wish-body b")).toHaveCount(0);
   await expect(opened.getByText("From A test friend")).toBeVisible();
   await expect(opened.getByRole("button", { name: "Skip animation" })).toHaveCount(0);
   await opened.getByRole("button", { name: "Close wish" }).click();

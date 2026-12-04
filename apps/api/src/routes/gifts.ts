@@ -6,6 +6,8 @@ import { ApiError, invalidInput, notFound, readJson, type ApiEnv } from "../http
 import { getMonetization } from "../monetization";
 import { enforceLimit, ensureVisitor, hash, nowSeconds } from "../security";
 
+import { publicVerification, verificationFailed, verifyTurnstile } from "../turnstile";
+
 export const giftRoutes = new Hono<ApiEnv>();
 const giftInput = z.strictObject({
   slotId: z.uuid(),
@@ -44,6 +46,7 @@ giftRoutes.get("/calendars/:slug/gift-options", async (context) => {
   ]);
   return context.json({ data: {
     allowAnonymous: calendar.allowAnonymous,
+    verification: publicVerification(context.env),
     maxMessageLength: config.maxMessageLength,
     items: config.giftTypes.filter((key) => commercial.checkFeature(`gift.${key}`).allowed)
       .map((key) => ({ key, artwork: config.giftCatalog?.[key] ?? null })),
@@ -76,6 +79,7 @@ giftRoutes.post("/calendars/:slug/gifts", async (context) => {
   const access = commercial.checkFeature(`gift.${input.giftType}`);
   if (!access.allowed) throw new ApiError(403, access.reason, "This gift wrapping is unavailable.");
 
+  const challenge = await verifyTurnstile(context, "gift", input.turnstileToken);
   const visitorHash = await hash(JSON.stringify([calendar.siteId, ensureVisitor(context)]));
   const giftId = crypto.randomUUID();
   const now = nowSeconds();
@@ -85,6 +89,7 @@ giftRoutes.post("/calendars/:slug/gifts", async (context) => {
     WHERE s.id = ?8 AND s.calendar_id = ?9 AND c.site_id = ?10
   `).bind(giftId, visitorHash, sender, Number(input.anonymous), input.message, input.giftType, now,
     input.slotId, calendar.id, calendar.siteId)];
+  if (challenge) statements.push(challenge.statement(giftId));
   if (receipt) statements.push(DB.prepare(`
     INSERT INTO idempotency_keys (site_id, scope, key_hash, request_hash, resource_id, created_at)
     SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE EXISTS (SELECT 1 FROM gifts WHERE id = ?5)
@@ -96,6 +101,7 @@ giftRoutes.post("/calendars/:slug/gifts", async (context) => {
   } catch (error) {
     const duplicate = await replay();
     if (duplicate) return duplicate;
+    if (challenge && await challenge.wasUsed()) throw verificationFailed();
     if (error instanceof Error) {
       for (const [code, known] of Object.entries(giftErrors)) {
         if (error.message.includes(code)) throw known;

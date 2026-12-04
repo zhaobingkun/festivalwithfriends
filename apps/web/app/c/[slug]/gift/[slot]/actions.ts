@@ -24,7 +24,10 @@ export async function sendGift(_previous: GiftState, data: FormData): Promise<Gi
     senderName: values.anonymous ? undefined : values.senderName, message: values.message, giftType: values.giftType,
   };
   try {
-    const result = await submitApi(`/api/v1/calendars/${slug}/gifts`, payload, await formRequestKey(seed, payload));
+    const key = await formRequestKey(seed, payload);
+    const result = await submitApi(`/api/v1/calendars/${slug}/gifts`, {
+      ...payload, turnstileToken: textField(data, "turnstileToken") || undefined,
+    }, key);
     if (!result.ok) return { values, error: await errorMessage(result) };
     await saveApiCookies(result);
     return { sent: true };

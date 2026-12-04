@@ -11,3 +11,10 @@ export function resolveSite(url: URL, hosts: SiteHosts): TrustedSite | undefined
 export function isApiPath(pathname: string) {
   return pathname === "/api/v1" || pathname.startsWith("/api/v1/");
 }
+
+export function acceptsWrite(request: Request, url = new URL(request.url)) {
+  if (["GET", "HEAD", "OPTIONS"].includes(request.method)) return true;
+  const site = request.headers.get("Sec-Fetch-Site");
+  return url.origin !== "null" && request.headers.get("Origin") === url.origin &&
+    (!site || site === "same-origin");
+}

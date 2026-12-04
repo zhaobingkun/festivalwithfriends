@@ -95,3 +95,19 @@ pnpm reports:local dismiss --site new-year --report REPORT_ID --actor OPERATOR
 - 开发和 staging 不加载真实广告或 GA4。浏览器内的集成测试使用隔离的本地 Worker、合成账号与拦截后的 Google 响应，覆盖拒绝、允许、撤回及服务失败。上线前需用实际配置在经授权的环境复验。
 
 官方操作参考请见 [Google CMP API](https://developers.google.com/funding-choices/fc-api-docs)、[广告请求暂停说明](https://support.google.com/adsense/answer/9042142)、[GA4 页面浏览设置](https://developers.google.com/analytics/devguides/collection/ga4/views)及 [Search Console sitemap 指南](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap)。
+
+## D6 安全和第二节日验证
+
+默认本地 seed 只加入新年。在独立开发状态中运行 `pnpm db:seed:local --validation`，可在新年的同一站点添加情人节演练配置。打开 `/valentine` 可查看 2027 年 2 月 1 日至 14 日的 14 个格子及独立主题。演练活动尚未注册正式内容，因此不加入 sitemap。
+
+Turnstile 默认关闭。需要启用时，在 API Worker 配置布尔开关 `TURNSTILE_ENABLED`、该环境的 `TURNSTILE_SITE_KEY` 和秘密绑定 `TURNSTILE_SECRET_KEY`，在 Cloudflare 注册该环境的确切主机。开启后创建与赠送均验证主机、操作及令牌，D1 将单次令牌哈希与成功写入原子提交。验证失败返回 403，供应商超时或不可用返回可重试的 503。查看、解锁、恢复和管理无需访问验证服务。自动化测试使用模拟响应及本地浏览器替身，不需要真实凭证。 [Cloudflare 验证说明](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/)
+
+Web Worker 为 HTML 生成逐请求的 CSP nonce。敏感页面禁用第三方统计和广告，恢复页关闭 referrer，私密数据与非缓存 HTML 使用 `private, no-store`。API 写入检验精确的 Origin，并拒绝浏览器明确标识的跨源写入。日志错误仅输出请求编号、状态码和耗时。第三方实际脚本与 CSP 的兼容性随正式接入按已批准的环境验证。
+
+本地清理默认只预览。演练保留期按活动结束后 365 天计算，幂等记录按 24 小时过期，过期会话和限流记录独立清理。执行仅支持显式指定的隔离本地 D1 目录。先预览候选数量，再决定是否对该隔离副本执行。正式保留和每日调度由负责人在发布前确认。
+
+```sh
+pnpm cleanup:local --site new-year
+pnpm cleanup:local --site new-year --state-dir /path/to/isolated/local-d1
+pnpm cleanup:local --site new-year --state-dir /path/to/isolated/local-d1 --apply
+```

@@ -3,6 +3,8 @@ import { getCatalog } from "../catalog";
 import { notFound, type ApiEnv } from "../http";
 import { getMonetization } from "../monetization";
 
+import { publicVerification } from "../turnstile";
+
 export const catalogRoutes = new Hono<ApiEnv>();
 
 function featureItems(festival: Awaited<ReturnType<typeof getCatalog>>["festivals"][number],
@@ -45,6 +47,7 @@ catalogRoutes.get("/site/config", async (context) => {
     monetizationMode: commercial.mode,
     features: primary && primaryCommercial ? featureItems(primary, primaryCommercial) : [],
     adsConfig: commercial.adsConfig,
+    verification: publicVerification(context.env),
   } });
 });
 

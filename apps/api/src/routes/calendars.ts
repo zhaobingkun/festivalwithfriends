@@ -8,6 +8,8 @@ import { ApiError, invalidInput, notFound, readJson, type ApiEnv } from "../http
 import { getMonetization } from "../monetization";
 import { calendarUrls, recoveryUrl, enforceLimit, ensureVisitor, hash, nowSeconds, opaqueToken, readSession, sessionLifetime, writeSession } from "../security";
 
+import { verificationFailed, verifyTurnstile } from "../turnstile";
+
 const createSchema = z.strictObject({
   festivalId: z.string().min(1).max(80),
   nickname: z.string().trim().min(1).max(40),
@@ -81,6 +83,7 @@ calendarRoutes.post("/calendars", async (context) => {
     throw new ApiError(403, access.reason, "This theme is unavailable.");
   }
 
+  const challenge = await verifyTurnstile(context, "create", data.turnstileToken);
   ensureVisitor(context);
   const now = nowSeconds();
   const id = crypto.randomUUID();
@@ -117,6 +120,7 @@ calendarRoutes.post("/calendars", async (context) => {
     countCreation.bind(site.id, now, "calendar_created"),
     ...(data.source === "gift" ? [countCreation.bind(site.id, now, "create_from_gift_success")] : []),
   ];
+  if (challenge) statements.push(challenge.statement(id));
   if (claim) statements.push(DB.prepare(`
     INSERT INTO idempotency_keys (site_id, scope, key_hash, request_hash, resource_id, created_at)
     VALUES (?, ?, ?, ?, ?, ?)
@@ -128,6 +132,7 @@ calendarRoutes.post("/calendars", async (context) => {
       const prior = await replayCreate(context, claim);
       if (prior) return prior;
     }
+    if (challenge && await challenge.wasUsed()) throw verificationFailed();
     if (schedule.closesAt <= nowSeconds()) {
       throw new ApiError(410, "CALENDAR_CLOSED", "This festival has ended.");
     }

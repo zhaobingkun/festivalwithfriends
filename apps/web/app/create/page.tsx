@@ -27,7 +27,7 @@ export default async function CreatePage({ searchParams }: {
 
   return <main className="shell interior" id="main-content">
     {festival && themeId
-      ? <CreateForm festivals={festivals} themes={catalog.themes} festivalId={festival.id} themeId={themeId} requestSeed={crypto.randomUUID()} fromGift={query.from === "gift"} />
+      ? <CreateForm festivals={festivals} themes={catalog.themes} festivalId={festival.id} themeId={themeId} requestSeed={crypto.randomUUID()} fromGift={query.from === "gift"} verification={catalog.verification} />
       : <section className="interior-heading"><h1>Create your calendar</h1><p>No festival is available right now.</p></section>}
   </main>;
 }

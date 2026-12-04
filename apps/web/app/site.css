@@ -373,3 +373,6 @@ input:user-invalid, textarea:user-invalid { border-color: #ffaaad; }
 .ad-controls .text-link { min-height: 44px; }
 @media (min-width: 500px) { .ad-space { --ad-width: 468px; --ad-height: 60px; } }
 @media (min-width: 800px) { .ad-space { --ad-width: 728px; --ad-height: 90px; } }
+
+.turnstile-check { display: grid; justify-items: start; gap: .45rem; }
+.turnstile-check > div { min-height: 140px; }

@@ -77,8 +77,8 @@ npm 官方注册表版本与 peer 范围已核对。下表的应用依赖为 D1 
 
 | 决策 | 建议与确认时间 |
 | --- | --- |
-| Turnstile 降级 | V1.3 要求验证失败拒绝写入。建议区分明确验证失败与供应商无法连接；D6 前确认网络故障时哪些请求可经 D1 一致性限流降级通过。 |
-| 硬限流实现 | 建议用 D1 原子计数存储短期 HMAC 的访问限流，用原子配额单独约束赠送成功次数。Cloudflare 原生 Rate Limiting 是近似、本地计数；若 D1 压测达不到指标，再确认 Durable Objects 方案。D6 实现前确认。参考 [Workers 限流一致性](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/#accuracy)。 |
-| 清理调度和运营 | §3 将 Cron 列为后期，§12 要求每日清理。建议一期提供受控脚本、dry-run 及幂等执行，确认后复用既有调度器按日触发。没有现成调度器时再确认是否将 Cron 放入一期。上线前确认默认建议的 365 天保留、举报入口、运营访问、儿童安全、隐私与同意文案。 |
+| Turnstile 降级 | D6 已确认开启后验证失败或供应商故障均暂停创建与赠送。验证失败返回 403，故障返回可重试的 503。关闭开关时沿用 D1 一致性限流。 |
+| 硬限流实现 | D6 已确认保留 D1 原子计数和短期 HMAC 标识，由数据库原子配额约束赠送次数。若 D7 压测达不到目标，再确认 Durable Objects 方案。参考 [Workers 限流一致性](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/#accuracy)。 |
+| 清理调度和运营 | D6 已确认提供本地预览和隔离执行，365 天为演练参数。正式保留周期、每日调度、运营访问、儿童安全、隐私与同意文案待发布前确认。 |
 | 品牌、域名与范围 | D3 确认展示品牌和素材使用权，D5 前确认一期规范主域名及节日路径、GA4/GSC 和是否另开 SEO 内容页。执行手册建议首版 15–30 页，建议一期按 V1.3 的公共内容路由和节日入口验收。阶段性开发使用本地测试 hostname。 |
 | Staging 与费用 | D7 前确认可用 Cloudflare 账号、staging 绑定及授权。正式域名、生产部署、付费服务与破坏性迁移单独审批。 |

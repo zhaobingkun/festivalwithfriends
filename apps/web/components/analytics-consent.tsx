@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { attachDocumentNonce } from "../lib/script-nonce";
 
 type Choice = "allow" | "deny";
 const preference = "festival.analytics.v1";
@@ -74,6 +75,7 @@ export function AnalyticsConsent({ measurementId, pageLocation, pageTitle }: {
     script.referrerPolicy = "no-referrer";
     script.src = `https://www.googletagmanager.com/gtag/js?id=${measurementId}`;
     script.onerror = () => { started.current = false; };
+    attachDocumentNonce(script);
     document.head.append(script);
     return () => script.remove();
   }, [choice, measurementId, pageLocation, pageTitle]);

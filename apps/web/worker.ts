@@ -1,7 +1,10 @@
 // @ts-expect-error OpenNext generates the Worker without declarations during build.
 import nextWorker from "./.open-next/worker.js";
 import devSites from "../../configs/sites/development.json";
-import { isApiPath, resolveSite, type SiteHosts, type TrustedSite } from "../../packages/shared/src/routing";
+import { protectedHeaders } from "../../packages/shared/src/response-security";
+import { acceptsWrite, isApiPath, resolveSite, type SiteHosts, type TrustedSite } from "../../packages/shared/src/routing";
+import { opaqueToken, validVisitor, visitorCookie, visitorCookieLifetime } from "../../packages/shared/src/visitor";
+import { allowsNativePost, documentPolicy, newNonce } from "./response-security";
 
 type WebEnv = {
   APP_ENV: string;
@@ -13,52 +16,75 @@ const developmentHosts = Object.fromEntries(
   devSites.flatMap(({ siteKey, hostnames }) => hostnames.map((hostname) => [hostname, siteKey])),
 );
 
+function rejected(status: number, code: string, message: string) {
+  const requestId = crypto.randomUUID();
+  return Response.json({ error: { code, message, requestId } }, {
+    status, headers: { ...protectedHeaders, "X-Request-Id": requestId },
+  });
+}
+
 export default {
   async fetch(request, env, context) {
     const url = new URL(request.url);
     const allowedHosts = env.APP_ENV === "development" ? developmentHosts : env.SITE_HOSTS ?? {};
     const site = resolveSite(url, allowedHosts);
     if (!site) {
-      return new Response("Not Found", {
-        status: 404,
-        headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" },
-      });
+      return new Response("Not Found", { status: 404, headers: protectedHeaders });
     }
 
+    if (!acceptsWrite(request, url)) {
+      return rejected(403, "FORBIDDEN", "This request must originate from the current site.");
+    }
     if (isApiPath(url.pathname)) {
       try {
         return await env.API.route(request, site);
       } catch {
-        return Response.json({
-          error: { code: "SERVICE_UNAVAILABLE", message: "Please try again shortly.", requestId: crypto.randomUUID() },
-        }, { status: 503, headers: { "Cache-Control": "private, no-store" } });
+        return rejected(503, "SERVICE_UNAVAILABLE", "Please try again shortly.");
       }
     }
 
+    const production = env.APP_ENV === "production";
+    const nonce = newNonce();
+    const csp = documentPolicy(nonce, url.pathname, production);
     const headers = new Headers(request.headers);
     headers.delete("forwarded");
+    headers.delete("x-forwarded-for");
     headers.set("x-forwarded-host", url.host);
     headers.set("x-forwarded-proto", url.protocol.slice(0, -1));
     headers.set("x-festival-origin", url.origin);
     headers.set("x-festival-hostname", site.hostname);
     headers.set("x-festival-site-key", site.siteKey);
+    headers.set("Content-Security-Policy", csp);
+    headers.set("x-nonce", nonce);
 
     const result: Response = await nextWorker.fetch(new Request(request, { headers }), env, context);
     const privatePage = /^\/(?:c|create|manage|recover)(?:\/|$)/.test(url.pathname);
-    if (!privatePage && result.status < 400) {
-      if (!result.headers.get("Content-Type")?.startsWith("text/html")) return result;
-      const publicHeaders = new Headers(result.headers);
-      publicHeaders.set("Referrer-Policy", "no-referrer");
-      if (env.APP_ENV !== "production") publicHeaders.set("X-Robots-Tag", "noindex");
-      return new Response(result.body, { status: result.status, statusText: result.statusText, headers: publicHeaders });
+    const document = result.headers.get("Content-Type")?.startsWith("text/html");
+    const responseHeaders = new Headers(result.headers);
+    responseHeaders.set("X-Content-Type-Options", "nosniff");
+    if (env.APP_ENV !== "development" && url.protocol === "https:") {
+      responseHeaders.set("Strict-Transport-Security", "max-age=300");
+    }
+    if (document || privatePage || result.status >= 400) {
+      // Nonced documents and private RSC payloads must never be reused by shared caches.
+      responseHeaders.set("Cache-Control", "private, no-store");
+      responseHeaders.set("Content-Security-Policy", result.status < 400 ? csp : documentPolicy(nonce, "", false));
+      responseHeaders.set("X-Frame-Options", "DENY");
+      responseHeaders.set("Cross-Origin-Resource-Policy", "same-origin");
+      responseHeaders.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+      responseHeaders.set("Permissions-Policy", "camera=(), geolocation=(), microphone=(), web-share=(self)");
+      responseHeaders.set("Referrer-Policy", allowsNativePost(url.pathname) ? "same-origin" : "no-referrer");
+      if (privatePage || !production || result.status >= 400) responseHeaders.set("X-Robots-Tag", "noindex");
+    }
+    // Establish the visitor ID before a guest can submit from multiple gift tabs.
+    if (document && result.ok && request.method === "GET" &&
+        (allowsNativePost(url.pathname) || /^\/c\/[^/]+$/.test(url.pathname))) {
+      const stored = request.headers.get("Cookie")?.split(";").map((part) => part.trim())
+        .find((part) => part.startsWith(`${visitorCookie}=`))?.slice(visitorCookie.length + 1);
+      if (!validVisitor(stored)) responseHeaders.append("Set-Cookie",
+        `${visitorCookie}=${opaqueToken(16)}; Max-Age=${visitorCookieLifetime}; Path=/; Secure; HttpOnly; SameSite=Lax`);
     }
 
-    const privacy = new Headers(result.headers);
-    privacy.set("Cache-Control", "private, no-store");
-    privacy.set("X-Robots-Tag", "noindex");
-    // Native form posts need an Origin header. Recovery keeps its dedicated privacy policy.
-    const nativeForm = url.pathname === "/create" || /^\/c\/[^/]+\/gift\/[^/]+$/.test(url.pathname);
-    privacy.set("Referrer-Policy", nativeForm ? "same-origin" : "no-referrer");
-    return new Response(result.body, { status: result.status, statusText: result.statusText, headers: privacy });
+    return new Response(result.body, { status: result.status, statusText: result.statusText, headers: responseHeaders });
   },
 } satisfies ExportedHandler<WebEnv>;

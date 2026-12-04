@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { cache } from "react";
 import seasonalContent from "../../../configs/content/festivals.en.json";
 import type { Festival } from "./catalog";
@@ -57,6 +58,7 @@ export async function publicMetadata(path: string, title: string, description: s
   };
 }
 
-export function JsonLd({ value }: { value: object }) {
-  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(value).replaceAll("<", "\\u003c") }} />;
+export async function JsonLd({ value }: { value: object }) {
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
+  return <script nonce={nonce} type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(value).replaceAll("<", "\\u003c") }} />;
 }

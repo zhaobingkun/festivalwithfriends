@@ -3,6 +3,8 @@ import { drizzle } from "drizzle-orm/d1";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { siteDomains, sites } from "@festival/database/schema";
+import { protectedHeaders } from "../../../packages/shared/src/response-security";
+import { acceptsWrite } from "@festival/shared/routing";
 import { ApiError, apiError, notFound, type ApiEnv } from "./http";
 import { authRoutes } from "./routes/auth";
 import { calendarRoutes } from "./routes/calendars";
@@ -16,7 +18,14 @@ import { reportRoutes } from "./routes/reports";
 export const api = new Hono<ApiEnv>();
 
 api.use("*", async (context, next) => {
-  context.header("Cache-Control", "private, no-store");
+  context.set("requestId", crypto.randomUUID());
+  context.set("startedAt", Date.now());
+  for (const [key, value] of Object.entries(protectedHeaders)) context.header(key, value);
+  context.header("X-Request-Id", context.get("requestId"));
+  context.header("Vary", "Origin, Sec-Fetch-Site");
+  if (!acceptsWrite(context.req.raw)) {
+    throw new ApiError(403, "FORBIDDEN", "This request must originate from the current site.");
+  }
   const { DB, trustedSite } = context.env;
   const [site] = await drizzle(DB)
     .select({ site: sites })
@@ -28,12 +37,6 @@ api.use("*", async (context, next) => {
       eq(sites.active, true),
     )).limit(1);
   if (!site) throw notFound();
-
-  if (!["GET", "HEAD", "OPTIONS"].includes(context.req.method)) {
-    if (context.req.header("Origin") !== new URL(context.req.url).origin) {
-      throw new ApiError(403, "FORBIDDEN", "This request must originate from the current site.");
-    }
-  }
 
   context.set("site", site.site);
   await next();
@@ -55,6 +58,10 @@ api.route("/api/v1", eventRoutes);
 api.route("/api/v1", publicationRoutes);
 
 api.notFound((context) => apiError(context, notFound()));
-api.onError((error, context) => apiError(context, error instanceof ApiError
-  ? error
-  : new ApiError(503, "SERVICE_UNAVAILABLE", "Please try again shortly.")));
+api.onError((error, context) => {
+  const response = error instanceof ApiError ? error : new ApiError(503, "SERVICE_UNAVAILABLE", "Please try again shortly.");
+  if (response.status >= 500) console.warn(JSON.stringify({
+    requestId: context.get("requestId"), status: response.status, elapsedMs: Date.now() - context.get("startedAt"),
+  }));
+  return apiError(context, response);
+});

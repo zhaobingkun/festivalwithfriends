@@ -1,21 +1,29 @@
+import { parseArgs } from "node:util";
 import { resolve } from "node:path";
 import { getPlatformProxy } from "wrangler";
 import { siteConfig, festivalConfig, themeConfig } from "../packages/festival-config/src/index.ts";
 import sites from "../configs/sites/development.json" with { type: "json" };
 import newYear from "../configs/festivals/new-year-2027.json" with { type: "json" };
+import valentine from "../configs/festivals/valentine-2027.json" with { type: "json" };
 import midnight from "../configs/themes/midnight-gold.json" with { type: "json" };
 
 import fireworks from "../configs/themes/fireworks-night.json" with { type: "json" };
 import winter from "../configs/themes/winter-silver.json" with { type: "json" };
+import rose from "../configs/themes/rose-letter.json" with { type: "json" };
 import giftCatalog from "../configs/gifts/new-year.json" with { type: "json" };
 
+const { values } = parseArgs({ options: { validation: { type: "boolean" } } });
 const validSites = sites.map((site) => siteConfig.parse(site));
-const validThemes = [midnight, fireworks, winter].map((theme) => themeConfig.parse(theme));
-const festival = festivalConfig.parse({ ...newYear, giftCatalog });
-if (!validSites.some((site) => site.siteKey === festival.siteKey) ||
-    !festival.themeKeys.every((key) => validThemes.some((theme) =>
-      theme.siteKey === festival.siteKey && theme.themeKey === key))) {
-  throw new Error("Local fixture site and theme references do not match.");
+const validThemes = [midnight, fireworks, winter, ...(values.validation ? [rose] : [])].map((theme) => themeConfig.parse(theme));
+const festivals = [newYear, ...(values.validation ? [valentine] : [])].map((item) => festivalConfig.parse({
+  ...item, giftCatalog: Object.fromEntries(item.giftTypes.map((key) => [key, giftCatalog[key]])),
+}));
+for (const festival of festivals) {
+  if (!validSites.some((site) => site.siteKey === festival.siteKey) ||
+      !festival.themeKeys.every((key) => validThemes.some((theme) =>
+        theme.siteKey === festival.siteKey && theme.themeKey === key))) {
+    throw new Error("Local fixture site and theme references do not match.");
+  }
 }
 
 const platform = await getPlatformProxy({
@@ -61,11 +69,11 @@ try {
       insertAds.bind(siteKey),
       ...hostnames.map((hostname, index) => insertDomain.bind(hostname, siteKey, index === 0 ? 1 : 0)),
     ]),
-    insertFestival.bind(
+    ...festivals.map((festival) => insertFestival.bind(
       `${festival.siteKey}/${festival.festivalKey}/${festival.year}/${festival.version}`,
       festival.siteKey, festival.festivalKey, festival.year, festival.version,
       festival.startDate, festival.endDate, festival.unlockMode, JSON.stringify(festival),
-    ),
+    )),
     ...validThemes.map((theme) => insertTheme.bind(
       `${theme.siteKey}/${theme.themeKey}`, theme.siteKey, theme.themeKey, JSON.stringify(theme),
     )),

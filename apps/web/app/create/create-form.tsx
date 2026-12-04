@@ -1,15 +1,15 @@
 "use client";
 
-import Link from "next/link";
 import { useActionState, useEffect, useRef, useState, type FormEvent } from "react";
 import { CalendarBoard } from "../../components/calendar-board";
 import { ShareTools } from "../../components/share-tools";
+import { TurnstileChallenge } from "../../components/turnstile-challenge";
 import { CopyField } from "../../components/copy-field";
-import { formatDate, sampleSlots, type Festival, type Theme } from "../../lib/catalog";
+import { formatDate, sampleSlots, type Festival, type Theme, type Verification } from "../../lib/catalog";
 import { createCalendar, type CreateState } from "./actions";
 
 type Choice = Festival & { allowedThemeKeys: string[] };
-type Props = { festivals: Choice[]; themes: Theme[]; festivalId: string; themeId: string; requestSeed: string; fromGift: boolean };
+type Props = { festivals: Choice[]; themes: Theme[]; festivalId: string; themeId: string; requestSeed: string; fromGift: boolean; verification?: Verification | null };
 
 const initialState: CreateState = {};
 const zonesFallback = ["UTC", "America/Los_Angeles", "America/Chicago", "America/New_York", "Europe/London",
@@ -31,6 +31,7 @@ export function CreateForm(props: Props) {
   const [anonymous, setAnonymous] = useState(start?.allowAnonymous ?? true);
   const [timezone, setTimezone] = useState(start?.timezone ?? "");
   const [confirmed, setConfirmed] = useState(start?.confirmed ?? false);
+  const [verificationToken, setVerificationToken] = useState("");
   const [zones, setZones] = useState(zonesFallback);
   const formElement = useRef<HTMLFormElement>(null);
   const completed = useRef<HTMLHeadingElement>(null);
@@ -73,8 +74,8 @@ export function CreateForm(props: Props) {
       <p>Send the public link to friends so they can choose a day for a wish.</p>
       <ShareTools slug={saved.slug} url={saved.shareUrl} />
       <div className="hero-actions">
-        <Link className="button button-primary" href={`/c/${saved.slug}`}>Open calendar <span aria-hidden="true">↗</span></Link>
-        <Link className="button button-secondary" href={`/manage/${saved.slug}`}>Manage calendar</Link>
+        <a className="button button-primary" href={`/c/${saved.slug}`}>Open calendar <span aria-hidden="true">↗</span></a>
+        <a className="button button-secondary" href={`/manage/${saved.slug}`}>Manage calendar</a>
       </div>
       {saved.recoveryUrl && <details className="recovery-note" open>
         <summary>Save your private recovery link</summary>
@@ -159,8 +160,12 @@ export function CreateForm(props: Props) {
           <span>Let friends send anonymous wishes</span>
         </label>
       </fieldset>
+      {props.verification && <>
+        <input type="hidden" name="turnstileToken" value={verificationToken} />
+        <TurnstileChallenge config={props.verification} action="create" refresh={state} onToken={setVerificationToken} />
+      </>}
       {state.error && <p ref={error} className="form-error" tabIndex={-1} role="alert">{state.error}</p>}
-      <button className="button button-primary" type="submit" disabled={pending || !theme}>
+      <button className="button button-primary" type="submit" disabled={pending || !theme || Boolean(props.verification && !verificationToken)}>
         {pending ? "Creating your calendar…" : "Create my calendar"}
       </button>
       <p className="sr-only" role="status">{pending ? "Creating your calendar." : ""}</p>

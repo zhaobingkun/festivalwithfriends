@@ -1,17 +1,13 @@
 import type { Context } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
+import { opaqueToken, validVisitor, visitorCookie, visitorCookieLifetime } from "../../../packages/shared/src/visitor";
 import { ApiError, type ApiEnv } from "./http";
 
 const cookieOptions = { secure: true, httpOnly: true, sameSite: "Lax", path: "/" } as const;
-const visitorCookie = "__Host-ff_visitor";
+export { opaqueToken };
 export const sessionLifetime = 30 * 24 * 60 * 60;
 
 export const nowSeconds = () => Math.floor(Date.now() / 1000);
-
-export function opaqueToken(bytes: number) {
-  const data = crypto.getRandomValues(new Uint8Array(bytes));
-  return btoa(String.fromCharCode(...data)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
-}
 
 export async function hash(value: string) {
   const result = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
@@ -27,11 +23,15 @@ export function writeSession(context: Context<ApiEnv>, slug: string, token: stri
   setCookie(context, `__Host-ff_manage_${slug}`, token, { ...cookieOptions, maxAge: sessionLifetime });
 }
 
+export function clearSession(context: Context<ApiEnv>, slug: string) {
+  setCookie(context, `__Host-ff_manage_${slug}`, "", { ...cookieOptions, maxAge: 0 });
+}
+
 export function ensureVisitor(context: Context<ApiEnv>) {
-  const present = getCookie(context, visitorCookie);
-  if (present && /^[a-zA-Z0-9_-]{22}$/.test(present)) return present;
+  const present = validVisitor(getCookie(context, visitorCookie));
+  if (present) return present;
   const token = opaqueToken(16);
-  setCookie(context, visitorCookie, token, { ...cookieOptions, maxAge: 365 * 24 * 60 * 60 });
+  setCookie(context, visitorCookie, token, { ...cookieOptions, maxAge: visitorCookieLifetime });
   return token;
 }
 
