@@ -119,13 +119,26 @@
 
 ## 远程 staging 发布与回滚
 
+### 2026-12-04 实际资源与验收状态
+
+负责人已授权 staging。Wrangler 在已登录账号下证实同名资源不存在，随后创建独立资源。两套实际绑定配置保存在本机忽略目录 `.wrangler/staging/`，仓库中的配置样板继续保留占位值。
+
+| 项目 | 已验证结果 |
+| --- | --- |
+| D1 | `festival-staging`，UUID `b33e3292-cf29-4b47-b5db-37be182be66a`，区域 WNAM。四份迁移均已应用，外键检查为零错误，站点与日历表为空。 |
+| API Worker | `festival-api-staging`，初始版本 `76c014a9-1e6e-41b7-be00-a9ea5b1e5895`。绑定隔离 D1，已核对 staging 专用限流密钥存在。解压大小 1,332.72 KiB，启动 52 ms。 |
+| Web Worker | `festival-web-staging`，初始版本 `24577555-2590-4a97-a23c-e0f6c5995f89`。绑定私有 API，Cloudflare 接收 35 个独立静态资产。解压大小 5,715.89 KiB，启动 222 ms。 |
+| 入口与备份 | 两套 Worker 的公开预览和 workers.dev 关闭，无已绑定的域名。初始化前的 D1 Time Travel 书签在本机忽略目录。 |
+
+两套脚本的解压大小均通过 Cloudflare 的现行限制。下一步需要负责人提供或确认 staging 子域名。站点 SQL 导入、Web 域名绑定、端到端功能、云端负载和具备相同域名配置的版本回退仍待验收。 [Workers 平台限制](https://developers.cloudflare.com/workers/platform/limits/) · [Worker 自定义域名](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)
+
 ### 待确认的资源
 
 | 项目 | 需提供或核对 |
 | --- | --- |
-| 授权范围 | 确认允许操作的 Cloudflare staging 账号和资源。生产部署与任何付费服务另行确认。 |
-| Worker | Web、API 的确切名称，均须属于同一账号且已有可记录的部署版本。部署脚本要求名称以 `-staging` 结尾。 |
-| D1 | 隔离数据库的名称和 UUID，名称以 `-staging` 结尾。仓库样板中的全零 UUID 仍是占位值。 |
+| 授权范围 | 已获本项目 staging 授权。生产部署与任何付费服务另行确认。 |
+| Worker | 两套 staging Worker 已在同一账号创建，已记录初始版本。 |
+| D1 | 已创建独立数据库并完成迁移。仓库样板中的全零 UUID 是占位值。 |
 | 域名 | staging 主机名及站点键。Web 的 `SITE_HOSTS` 与 staging D1 的域名登记必须一致。明确 Web 路由与访问控制，API 保持私有。 |
 | 凭证 | Cloudflare 操作凭证和 staging 专用 `RATE_LIMIT_HMAC_KEY` 由本机受控环境或 Cloudflare 管理。 |
 
@@ -138,4 +151,4 @@
 5. 需要回滚时，先停止发布，记录失败时间和故障范围。按发布的逆序，使用 `pnpm exec wrangler rollback <VERSION_ID> --config <相应 staging Wrangler 配置>` 回退 Web，再回退 API。核对健康接口、现有日历、写入与拆礼统计。Worker 版本回滚保留 D1 的当前数据和迁移，需要单独评估数据库恢复。 [Cloudflare Worker 回滚](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)
 6. 库恢复先在隔离演练中核对数据范围、外键及统计差异。远程 Time Travel 恢复会改变整个目标 D1 的状态，执行前由负责人确认目标、恢复点和恢复点之后的写入影响。Cloudflare 免费 D1 当前保留最近 7 天的 Time Travel，项目正式备份保留期限仍待确认。 [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)
 
-D7 本地验收时，实际 `pnpm deploy:staging` 调用被自动审批拦截，审核指出仅授权本地验收，缺少远程资源标识与授权。后续使用无网络的 Wrangler 替身复查默认 dry-run、占位配置、待应用迁移和域名不符时的阻断行为，并验证预检通过后按 API、Web 顺序调用部署。真实 Wrangler 的 staging 打包、远程部署及回滚仍待验证。
+D7 本地验收时，实际 `pnpm deploy:staging` 调用被自动审批拦截，审核指出当时仅授权本地验收。后续用无网络替身验证了预检与部署顺序。取得远程授权后，真实 dry-run 和无域名的初始部署均通过，下一次发布仍须核对真实域名映射和 D1 初始数据。
