@@ -9,6 +9,8 @@ export type ApiBindings = {
   RATE_LIMIT_HMAC_KEY?: string;
   ALLOW_TEST_PAYMENTS?: boolean;
   ADS_APPROVED?: boolean;
+  ADS_CMP_READY?: boolean;
+  GA4_APPROVED?: boolean;
 };
 
 export type ApiEnv = {

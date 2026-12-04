@@ -7,8 +7,10 @@ import { ApiError, apiError, notFound, type ApiEnv } from "./http";
 import { authRoutes } from "./routes/auth";
 import { calendarRoutes } from "./routes/calendars";
 import { catalogRoutes } from "./routes/catalog";
+import { eventRoutes } from "./routes/events";
 import { giftRoutes } from "./routes/gifts";
 import { managementRoutes } from "./routes/management";
+import { publicationRoutes } from "./routes/publication";
 import { reportRoutes } from "./routes/reports";
 
 export const api = new Hono<ApiEnv>();
@@ -49,6 +51,8 @@ api.route("/api/v1", authRoutes);
 api.route("/api/v1", giftRoutes);
 api.route("/api/v1", managementRoutes);
 api.route("/api/v1", reportRoutes);
+api.route("/api/v1", eventRoutes);
+api.route("/api/v1", publicationRoutes);
 
 api.notFound((context) => apiError(context, notFound()));
 api.onError((error, context) => apiError(context, error instanceof ApiError

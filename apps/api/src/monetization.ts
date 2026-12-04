@@ -2,7 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { adConfigs, featureConfigs, monetizationConfigs } from "@festival/database/schema";
 import {
-  adsPolicySchema, checkFeatureAccess, featurePolicySchema, monetizationMode, resolveMonetization,
+  adsPolicySchema, type AdsPolicy, checkFeatureAccess, featurePolicySchema, monetizationMode, resolveMonetization,
 } from "@festival/monetization";
 import type { ApiBindings } from "./http";
 
@@ -36,15 +36,17 @@ export async function getMonetization(env: ApiBindings, siteId: string, festival
     allowAds: env.APP_ENV === "production" && env.ADS_APPROVED === true,
     allowTestPayments,
   });
-  const adsConfig = { enabled: false };
+  let adsPolicy: AdsPolicy | undefined;
   if (mode.adsEligible && ads?.enabled) {
     try {
-      adsConfig.enabled = adsPolicySchema.safeParse({
+      const parsed = adsPolicySchema.safeParse({
         enabled: ads.enabled,
         publisherId: ads.publisherId,
         slots: JSON.parse(ads.slotsJson),
         routeAllowlist: JSON.parse(ads.routeAllowlistJson),
-      }).success;
+      });
+      if (parsed.success) adsPolicy = parsed.data;
+      else console.warn("Advertising configuration unavailable; ads disabled.");
     } catch {
       console.warn("Advertising configuration unavailable; ads disabled.");
     }
@@ -53,7 +55,8 @@ export async function getMonetization(env: ApiBindings, siteId: string, festival
   const version = `${site?.version ?? 0}.${festival?.version ?? 0}`;
   return {
     ...mode,
-    adsConfig,
+    adsConfig: { enabled: Boolean(adsPolicy && env.ADS_CMP_READY === true) },
+    adsPolicy,
     checkFeature(featureKey: string) {
       const base = features.find((row) => row.active && row.scopeKey === "site" && row.featureKey === featureKey);
       const override = features.find((row) => row.active && row.scopeKey !== "site" && row.featureKey === featureKey);

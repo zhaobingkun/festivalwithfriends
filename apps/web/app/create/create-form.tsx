@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState, type FormEvent } from "react";
 import { CalendarBoard } from "../../components/calendar-board";
+import { ShareTools } from "../../components/share-tools";
 import { CopyField } from "../../components/copy-field";
 import { formatDate, sampleSlots, type Festival, type Theme } from "../../lib/catalog";
 import { createCalendar, type CreateState } from "./actions";
 
 type Choice = Festival & { allowedThemeKeys: string[] };
-type Props = { festivals: Choice[]; themes: Theme[]; festivalId: string; themeId: string; requestSeed: string };
+type Props = { festivals: Choice[]; themes: Theme[]; festivalId: string; themeId: string; requestSeed: string; fromGift: boolean };
 
 const initialState: CreateState = {};
 const zonesFallback = ["UTC", "America/Los_Angeles", "America/Chicago", "America/New_York", "Europe/London",
@@ -31,12 +32,25 @@ export function CreateForm(props: Props) {
   const [timezone, setTimezone] = useState(start?.timezone ?? "");
   const [confirmed, setConfirmed] = useState(start?.confirmed ?? false);
   const [zones, setZones] = useState(zonesFallback);
+  const formElement = useRef<HTMLFormElement>(null);
   const completed = useRef<HTMLHeadingElement>(null);
   const error = useRef<HTMLParagraphElement>(null);
   const seed = useRef(props.requestSeed);
 
   useEffect(() => {
-    setTimezone((value) => value || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
+    if (!formElement.current) return;
+    // A server-rendered form can receive input before React hydrates it.
+    const fields = new FormData(formElement.current);
+    const festival = fields.get("festivalId")?.toString();
+    const theme = fields.get("themeId")?.toString();
+    if (festival) setFestival(festival);
+    if (theme) setTheme(theme);
+    setNickname(fields.get("nickname")?.toString() ?? "");
+    setTitle(fields.get("title")?.toString() ?? "");
+    setDescription(fields.get("description")?.toString() ?? "");
+    setAnonymous(fields.has("allowAnonymous"));
+    setConfirmed(fields.has("confirmed"));
+    setTimezone(fields.get("timezone")?.toString() || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
     if (typeof Intl.supportedValuesOf === "function") {
       setZones(["UTC", ...Intl.supportedValuesOf("timeZone")]);
     }
@@ -57,7 +71,7 @@ export function CreateForm(props: Props) {
       <span className="success-mark" aria-hidden="true">✦</span>
       <h1 ref={completed} tabIndex={-1}>Your calendar is ready</h1>
       <p>Send the public link to friends so they can choose a day for a wish.</p>
-      <CopyField label="Public calendar link" value={saved.shareUrl} />
+      <ShareTools slug={saved.slug} url={saved.shareUrl} />
       <div className="hero-actions">
         <Link className="button button-primary" href={`/c/${saved.slug}`}>Open calendar <span aria-hidden="true">↗</span></Link>
         <Link className="button button-secondary" href={`/manage/${saved.slug}`}>Manage calendar</Link>
@@ -87,8 +101,9 @@ export function CreateForm(props: Props) {
       <p>Give friends a calendar to fill with little surprises.</p>
     </div>
     <div className="create-layout">
-    <form action={action} onSubmit={validateBeforeSubmit} className="create-panel" aria-label="Calendar setup">
+    <form ref={formElement} action={action} onSubmit={validateBeforeSubmit} className="create-panel" aria-label="Calendar setup">
       <input type="hidden" name="requestSeed" value={seed.current} />
+      {props.fromGift && <input type="hidden" name="source" value="gift" />}
       <fieldset disabled={pending} className="form-fields">
         <legend className="sr-only">Calendar details</legend>
         {props.festivals.length > 1 ? <div className="field">

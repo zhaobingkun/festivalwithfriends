@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CopyField } from "../../../components/copy-field";
+import { ShareTools } from "../../../components/share-tools";
 import { formatDate, type OwnerCalendar } from "../../../lib/catalog";
 import { siteApi } from "../../../lib/server-api";
 import { OwnerEditor } from "./owner-editor";
@@ -35,7 +35,7 @@ export default async function ManagePage({ params }: { params: Promise<{ slug: s
       <OwnerGifts slug={calendar.slug} slots={slots} />
       <OwnerEditor calendar={calendar} themes={themes} />
     </div>
-    {origin && <CopyField label="Public calendar link" value={`${origin}/c/${calendar.slug}`} />}
+    {origin && <ShareTools slug={calendar.slug} url={`${origin}/c/${calendar.slug}`} />}
     <div className="shared-footer"><Link className="button button-secondary" href={`/c/${calendar.slug}`}>Open public calendar</Link></div>
     <RotationForm slug={calendar.slug} />
   </main>;

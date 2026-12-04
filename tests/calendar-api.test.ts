@@ -56,6 +56,7 @@ afterAll(async () => dispose?.());
 function request(path: string, options: {
   method?: string; payload?: unknown; cookies?: string; key?: string; crossSite?: boolean; originHeader?: string;
   clientIp?: string; environment?: string; testPayments?: boolean;
+  adsApproved?: boolean; cmpReady?: boolean; ga4Approved?: boolean;
 } = {}) {
   const requestOrigin = options.crossSite ? otherOrigin : origin;
   const headers = new Headers({
@@ -76,6 +77,7 @@ function request(path: string, options: {
     APP_ENV: options.environment ?? "development",
     RATE_LIMIT_HMAC_KEY: "test-only-fixed-hmac",
     ALLOW_TEST_PAYMENTS: options.testPayments,
+    ADS_APPROVED: options.adsApproved, ADS_CMP_READY: options.cmpReady, GA4_APPROVED: options.ga4Approved,
   });
 }
 
@@ -85,7 +87,7 @@ function cookie(response: Response, slug: string) {
   return manage!.split(";")[0];
 }
 
-async function create(payload = input, key?: string) {
+async function create(payload: typeof input & { source?: "gift" } = input, key?: string) {
   const response = await request("/calendars", { payload, key });
   expect(response.status).toBe(201);
   const { data } = await response.json<{ data: Created }>();
@@ -538,4 +540,90 @@ describe("D4 gift and management API on local D1", () => {
     }
     expect((await send(calendar.base, slotId, cookie, key)).status).toBe(201);
   });
+});
+
+describe("D5 sharing, analytics and advertising decisions on local D1", () => {
+  it("records only allowed visitor events and keeps successful creation attribution atomic and idempotent", async () => {
+    const key = crypto.randomUUID();
+    const before = await eventCount("create_from_gift_success");
+    const payload = { ...input, source: "gift" } as const;
+    const { data, cookie: session } = await create(payload, key);
+    const again = await request("/calendars", { payload, key, cookies: session });
+    expect(again.status).toBe(200);
+    expect(await eventCount("create_from_gift_success")).toBe(before! + 1);
+
+    const event = (eventName: string, fields: object = {}, crossSite = false) => request("/events", {
+      payload: { eventName, slug: data.slug, ...fields }, crossSite,
+    });
+    const viewCount = await eventCount("shared_calendar_viewed");
+    const shareCount = await eventCount("share_clicked");
+    expect(await (await event("shared_calendar_viewed")).json()).toEqual({ data: { accepted: true } });
+    expect((await event("share_clicked")).status).toBe(200);
+    await expectCode(await event("gift_opened"), 400, "INVALID_INPUT");
+    await expectCode(await event("create_from_gift_success"), 400, "INVALID_INPUT");
+    await expectCode(await event("share_clicked", { message: "Private data" }), 400, "INVALID_INPUT");
+    await expectCode(await event("share_clicked", {}, true), 404, "NOT_FOUND");
+    await expectCode(await request("/events", {
+      payload: { eventName: "share_clicked", slug: data.slug }, originHeader: otherOrigin,
+    }), 403, "FORBIDDEN");
+    expect(await eventCount("shared_calendar_viewed")).toBe(viewCount! + 1);
+    expect(await eventCount("share_clicked")).toBe(shareCount! + 1);
+  });
+
+  it("returns only public invitation fields and checks the configurable poster policy", async () => {
+    const { data } = await create();
+    const path = `/calendars/${data.slug}/poster`;
+    const response = await request(path);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ data: {
+      url: data.shareUrl, title: input.title, nickname: input.nickname, festival: "winter 2099",
+    } });
+    await expectCode(await request(path, { crossSite: true }), 404, "NOT_FOUND");
+
+    const change = {
+      target: { kind: "feature", siteId, featureKey: "poster.download" }, action: "update", actor: "test-operator",
+      expectedVersion: 0, testPaid: false,
+      input: { enabled: false, accessMode: "free", currency: "USD", priceMinor: 0, productKey: null },
+    } as const;
+    const result = await updateCommercialConfig(db, change);
+    try {
+      await expectCode(await request(path), 403, "FEATURE_DISABLED");
+      expect((await request(`/calendars/${data.slug}`)).status).toBe(200);
+    } finally {
+      await updateCommercialConfig(db, {
+        ...change, action: "rollback", expectedVersion: result.version, auditId: result.auditId,
+      });
+    }
+  });
+
+  it("requires production, platform approval, CMP readiness, a public path and an explicit site allowlist", async () => {
+    const target = { kind: "ads", siteId } as const;
+    const change = {
+      target, action: "update", actor: "test-operator", expectedVersion: 0, testPaid: false,
+      input: { enabled: true, publisherId: "ca-pub-0000000000000000", slots: ["100"], routeAllowlist: ["/", "/winter", "/unknown"] },
+    } as const;
+    const ads = await updateCommercialConfig(db, change);
+    const approved = { environment: "production", adsApproved: true, cmpReady: true };
+    const path = (route: string) => `/site/advertising?path=${encodeURIComponent(route)}`;
+    async function placement(route: string, options: Parameters<typeof request>[1]) {
+      return (await (await request(path(route), options)).json<{ data: unknown }>()).data;
+    }
+
+    try {
+      expect(await placement("/", approved)).toEqual({ publisherId: change.input.publisherId, slot: "100" });
+      expect(await placement("/winter", approved)).toEqual({ publisherId: change.input.publisherId, slot: "100" });
+      for (const route of ["/unknown", "/manage/foo", "/recover", "/create", "/c/user", "/how-it-works"]) {
+        expect(await placement(route, approved)).toBeNull();
+      }
+      for (const overrides of [
+        { environment: "staging" }, { environment: "development" }, { cmpReady: false }, { adsApproved: false }, { crossSite: true },
+      ]) expect(await placement("/", { ...approved, ...overrides })).toBeNull();
+      const adsFile = await request("/site/ads.txt", approved);
+      expect(await adsFile.text()).toBe("google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0\n");
+      expect((await request("/site/ads.txt")).status).toBe(404);
+    } finally {
+      await updateCommercialConfig(db, { ...change, action: "rollback", expectedVersion: ads.version, auditId: ads.auditId });
+    }
+    expect(await placement("/", approved)).toBeNull();
+  }, 15_000);
 });

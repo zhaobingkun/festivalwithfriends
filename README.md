@@ -78,3 +78,20 @@ pnpm reports:local review --site new-year --report REPORT_ID --actor OPERATOR
 pnpm reports:local hide --site new-year --report REPORT_ID --gift GIFT_ID --actor OPERATOR
 pnpm reports:local dismiss --site new-year --report REPORT_ID --actor OPERATOR
 ```
+
+## D5 分享、搜索与同意管理
+
+创建成功页、公开日历和管理页提供原生分享、复制和社交链接。邀请海报由浏览器生成 SVG，下载前可预览。海报接口只提供日历标题、公开昵称、节日和公开日历链接。运营可用 `poster.download` 功能键配置海报权限。分享预览封面使用仓库原有的原创素材，可用 `node scripts/generate-social-card.mjs` 本地重生成。
+
+公开内容包括节日入口、教程、FAQ、主题和信任页面。新年落地页与节日入口针对不同的阅读需求。Canonical 和 sitemap 使用 D1 中该站点的 `site_domains.is_primary` 域名。开发和 staging 的页面保留 noindex，私人及用户日历也始终 noindex。缺少联系邮箱时，联系页仍提供举报和恢复指引，待设置邮箱后纳入 sitemap。
+
+内部统计写入 D1 的 `daily_stats`。创建、赠送、首次打开和从送礼结果引流的成功创建由服务端计数。浏览和分享只接受白名单事件，日期使用 UTC，统计表没有昵称、祝福、令牌或日历标识。
+
+### 正式配置检查
+
+- 经确认后登记正式主域名、联系邮箱和站点配置。每个站点可在 `sites.config_json` 配置 `contactEmail`、`googleSiteVerification` 及 `analytics: { enabled, measurementId }`；值缺失时对应能力关闭。
+- GA4 需单独开启 API Worker 的布尔变量 `GA4_APPROVED`。先在数据流关闭增强型衡量及历史记录自动浏览计数，现场验证只在同意后的公开内容页发送白名单页面浏览。在 Search Console 用已提供的方式验证域名、提交 sitemap，再检查首页与节日落地页。
+- Google AdSense 实际启用需确认账号审核、真实 publisher 与站点广告白名单。运营设置 `ADS_APPROVED` 后，`/ads.txt` 可提供该账号的记录。确认仅使用手动广告位、关闭 Auto ads 后，发布 Google Privacy & messaging 消息，启用广告用途的 Consent Mode，并验收拒绝、撤回以及适用地区的表现。完成后才设置 `ADS_CMP_READY`。广告引导脚本启动 CMP 时暂停广告请求，只有配置齐全、当前路由合格且三个广告用途均获许可才请求广告。缺失、拒绝、地区无明确信号和浏览器全局隐私控制均保持暂停。
+- 开发和 staging 不加载真实广告或 GA4。浏览器内的集成测试使用隔离的本地 Worker、合成账号与拦截后的 Google 响应，覆盖拒绝、允许、撤回及服务失败。上线前需用实际配置在经授权的环境复验。
+
+官方操作参考请见 [Google CMP API](https://developers.google.com/funding-choices/fc-api-docs)、[广告请求暂停说明](https://support.google.com/adsense/answer/9042142)、[GA4 页面浏览设置](https://developers.google.com/analytics/devguides/collection/ga4/views)及 [Search Console sitemap 指南](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap)。

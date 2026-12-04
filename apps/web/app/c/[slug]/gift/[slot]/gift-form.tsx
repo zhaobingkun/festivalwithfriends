@@ -42,7 +42,7 @@ export function GiftForm({ slug, slotId, date, nickname, requestSeed, options, u
     <h1 ref={resultHeading} tabIndex={-1}>Your wish was delivered</h1>
     <p>{nickname} can open it when this calendar day is ready.</p>
     <div className="hero-actions">
-      <Link className="button button-primary" href="/create">Create your own calendar <span aria-hidden="true">↗</span></Link>
+      <Link className="button button-primary" href="/create?from=gift">Create your own calendar <span aria-hidden="true">↗</span></Link>
       <Link className="text-link" href={`/c/${slug}`}>Back to calendar</Link>
     </div>
   </section>;

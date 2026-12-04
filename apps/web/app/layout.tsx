@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import type { ReactNode } from "react";
 import "./site.css";
 
@@ -17,13 +16,13 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
         <a className="skip-link" href="#main-content">Skip to content</a>
         <header className="site-header">
           <div className="shell header-layout">
-            <Link className="wordmark" href="/">
+            <a className="wordmark" href="/">
               <span className="brand-mark" aria-hidden="true">✦</span><span>Festival <small>with friends</small></span>
-            </Link>
+            </a>
             <nav className="site-nav" aria-label="Main">
-              <Link href="/#how-it-works">How it works</Link>
-              <Link href="/themes">Themes</Link>
-              <Link className="nav-cta" href="/create">Create a calendar</Link>
+              <a href="/how-it-works">How it works</a>
+              <a href="/themes">Themes</a>
+              <a className="nav-cta" href="/create">Create a calendar</a>
             </nav>
           </div>
         </header>
@@ -31,7 +30,10 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
         <footer className="site-footer">
           <div className="shell footer-layout">
             <p>Festival With Friends</p>
-            <nav aria-label="Footer"><Link href="/recover">Recover a calendar</Link><Link href="/#faq">FAQ</Link></nav>
+            <nav aria-label="Footer">
+              <a href="/recover">Recover a calendar</a><a href="/faq">FAQ</a><a href="/about">About</a>
+              <a href="/contact">Contact</a><a href="/privacy#cookie-settings">Privacy and cookies</a><a href="/terms">Terms</a>
+            </nav>
           </div>
         </footer>
       </body>

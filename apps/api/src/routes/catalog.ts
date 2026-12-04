@@ -10,6 +10,7 @@ function featureItems(festival: Awaited<ReturnType<typeof getCatalog>>["festival
   const keys = [
     ...festival.config.themeKeys.map((id) => `theme.${id}`),
     ...festival.config.giftTypes.map((id) => `gift.${id}`),
+    "poster.download",
   ];
   return keys.map((key) => ({ key, ...commercial.checkFeature(key) }));
 }

@@ -1,14 +1,12 @@
-import type { Metadata } from "next";
-import Link from "next/link";
 import { CalendarBoard } from "../components/calendar-board";
+import { PublicServices } from "../components/public-services";
 import { ThemeCards } from "../components/theme-cards";
 import { formatDate, sampleSlots } from "../lib/catalog";
+import { festivalEntrances, getPublication, JsonLd, publicMetadata } from "../lib/publication";
 import { getSiteConfig } from "../lib/server-api";
 
-export const metadata: Metadata = {
-  title: "Countdown Calendars to Share With Friends",
-  description: "Make a New Year countdown calendar, invite friends to leave private wishes, and open them on their dates.",
-};
+export const generateMetadata = () => publicMetadata("/", "Countdown Calendars to Share With Friends",
+  "Make a festival countdown calendar, invite friends to leave private wishes, and open them on their dates.");
 
 const steps = [
   ["Make it yours", "Give your countdown a name, pick a theme, and confirm your time zone. Your calendar arrives with a public link for friends and a recovery link for you."],
@@ -26,7 +24,8 @@ const questions = [
 ];
 
 export default async function HomePage() {
-  const catalog = await getSiteConfig();
+  const [catalog, site] = await Promise.all([getSiteConfig(), getPublication()]);
+  const entrances = festivalEntrances(catalog.festivals);
   const festival = catalog.festivals[0];
   const slots = festival ? sampleSlots(festival.startDate, festival.endDate) : [];
   const themes = catalog.themes.filter((theme) => festival?.themeKeys.includes(theme.id));
@@ -35,6 +34,10 @@ export default async function HomePage() {
 
   return (
     <main id="main-content">
+      {site.origin && <JsonLd value={{
+        "@context": "https://schema.org", "@type": "WebSite", name: site.name, url: site.origin + "/", inLanguage: site.locale,
+      }} />}
+      <link rel="preload" as="image" href="/art/midnight-sky.webp" />
       <section className="home-hero">
         <div className="shell hero-layout">
           <div className="hero-copy">
@@ -42,8 +45,8 @@ export default async function HomePage() {
             <h1>Count down<br /> <em>with friends.</em></h1>
             <p className="hero-description">Make a {festival?.name ?? "festival"} countdown calendar. Give your friends a place to leave a wish, then open a little surprise on its date.</p>
             <div className="hero-actions">
-              {available.length > 0 && <Link className="button button-primary" href="/create">Create my calendar <span aria-hidden="true">↗</span></Link>}
-              <Link className="text-link" href="#how-it-works">See how it works <span aria-hidden="true">↓</span></Link>
+              {available.length > 0 && <a className="button button-primary" href="/create">Create my calendar <span aria-hidden="true">↗</span></a>}
+              <a className="text-link" href="#how-it-works">See how it works <span aria-hidden="true">↓</span></a>
             </div>
             {festival && <p className="hero-note">{slots.length} days <span aria-hidden="true">·</span> {formatDate(festival.startDate)} – {formatDate(festival.endDate)} <span aria-hidden="true">·</span> No account needed</p>}
           </div>
@@ -57,13 +60,14 @@ export default async function HomePage() {
         <ol className="steps-grid">
           {steps.map(([title, description]) => <li key={title}><h3>{title}</h3><p>{description}</p></li>)}
         </ol>
+        <a className="text-link" href="/how-it-works">Read the full guide</a>
       </section>
 
       {festival && available.length > 0 && <section className="theme-section">
         <div className="shell content-section">
           <div className="section-heading">
             <div><p className="overline">Themes</p><h2>Set the scene</h2></div>
-            <Link className="text-link" href="/themes">Explore all themes <span aria-hidden="true">→</span></Link>
+            <a className="text-link" href="/themes">Explore all themes <span aria-hidden="true">→</span></a>
           </div>
           <ThemeCards themes={available} festivalId={festival.id} />
         </div>
@@ -85,10 +89,18 @@ export default async function HomePage() {
         </div>
       </section>
 
+      {entrances.length > 0 && <section className="shell content-section reading-panel">
+        <h2>Find your celebration</h2>
+        <nav className="reading-links" aria-label="Festival calendars">
+          {entrances.map(({ id, key, name, year }) => <a key={id} className="text-link" href={`/${key}`}>{name} {year}</a>)}
+        </nav>
+      </section>}
+      <PublicServices path="/" />
       <section className="shell content-section faq-layout" id="faq">
         <div><p className="overline">Questions</p><h2>Before you share</h2></div>
         <div className="faqs">
           {questions.map(([question, answer]) => <details key={question}><summary>{question}</summary><p>{answer}</p></details>)}
+          <a className="text-link" href="/faq">Read more calendar questions</a>
         </div>
       </section>
     </main>

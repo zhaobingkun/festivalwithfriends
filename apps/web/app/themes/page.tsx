@@ -1,12 +1,10 @@
-import type { Metadata } from "next";
 import Image from "next/image";
 import { ThemeCards } from "../../components/theme-cards";
+import { publicMetadata } from "../../lib/publication";
 import { getSiteConfig } from "../../lib/server-api";
 
-export const metadata: Metadata = {
-  title: "Countdown Calendar Themes",
-  description: "Preview themes and gift wrapping for your festival countdown calendar.",
-};
+export const generateMetadata = () => publicMetadata("/themes", "Countdown Calendar Themes",
+  "Preview themes and gift wrapping for your festival countdown calendar.");
 
 export default async function ThemesPage() {
   const catalog = await getSiteConfig();
@@ -23,6 +21,7 @@ export default async function ThemesPage() {
       <p>Choose the colors and details your friends will see when they open your calendar.</p>
     </div>
     {festival && themes.length ? <ThemeCards themes={themes} festivalId={festival.id} /> : <p>No themes are available for this festival yet.</p>}
+    <p className="section-intro"><a className="text-link" href="/how-it-works">See how friends send their wishes</a></p>
     {artwork.length > 0 && <section className="content-section">
       <h2>Gift wrapping</h2>
       <p className="section-intro">Take a look at the wraps friends can choose for a wish.</p>

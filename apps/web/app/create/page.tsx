@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 export default async function CreatePage({ searchParams }: {
-  searchParams: Promise<{ festival?: string; theme?: string }>;
+  searchParams: Promise<{ festival?: string; theme?: string; from?: string }>;
 }) {
   const [catalog, query] = await Promise.all([getSiteConfig(), searchParams]);
   const festivals = await Promise.all(catalog.festivals.map(async (festival, index) => {
@@ -27,7 +27,7 @@ export default async function CreatePage({ searchParams }: {
 
   return <main className="shell interior" id="main-content">
     {festival && themeId
-      ? <CreateForm festivals={festivals} themes={catalog.themes} festivalId={festival.id} themeId={themeId} requestSeed={crypto.randomUUID()} />
+      ? <CreateForm festivals={festivals} themes={catalog.themes} festivalId={festival.id} themeId={themeId} requestSeed={crypto.randomUUID()} fromGift={query.from === "gift"} />
       : <section className="interior-heading"><h1>Create your calendar</h1><p>No festival is available right now.</p></section>}
   </main>;
 }

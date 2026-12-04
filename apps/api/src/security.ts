@@ -40,6 +40,7 @@ const limits = {
   recover: { window: 900, limit: 5 },
   gift: { window: 3600, limit: 30 },
   report: { window: 3600, limit: 10 },
+  event: { window: 3600, limit: 60 },
 };
 
 export async function enforceLimit(context: Context<ApiEnv>, action: keyof typeof limits) {

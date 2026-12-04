@@ -44,7 +44,14 @@ export default {
     headers.set("x-festival-site-key", site.siteKey);
 
     const result: Response = await nextWorker.fetch(new Request(request, { headers }), env, context);
-    if (!/^\/(?:c|create|manage|recover)(?:\/|$)/.test(url.pathname)) return result;
+    const privatePage = /^\/(?:c|create|manage|recover)(?:\/|$)/.test(url.pathname);
+    if (!privatePage && result.status < 400) {
+      if (!result.headers.get("Content-Type")?.startsWith("text/html")) return result;
+      const publicHeaders = new Headers(result.headers);
+      publicHeaders.set("Referrer-Policy", "no-referrer");
+      if (env.APP_ENV !== "production") publicHeaders.set("X-Robots-Tag", "noindex");
+      return new Response(result.body, { status: result.status, statusText: result.statusText, headers: publicHeaders });
+    }
 
     const privacy = new Headers(result.headers);
     privacy.set("Cache-Control", "private, no-store");

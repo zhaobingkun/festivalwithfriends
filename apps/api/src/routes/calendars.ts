@@ -22,6 +22,7 @@ const createSchema = z.strictObject({
   }),
   allowAnonymous: z.boolean(),
   turnstileToken: z.string().max(2048).optional(),
+  source: z.literal("gift").optional(),
 });
 
 type IdempotentCreate = { hash: string; requestHash: string };
@@ -53,7 +54,7 @@ calendarRoutes.post("/calendars", async (context) => {
   const data = await readJson(context, createSchema);
   const input = {
     festivalId: data.festivalId, nickname: data.nickname, title: data.title, description: data.description,
-    themeId: data.themeId, timezone: data.timezone, allowAnonymous: data.allowAnonymous,
+    themeId: data.themeId, timezone: data.timezone, allowAnonymous: data.allowAnonymous, source: data.source,
   };
   const key = context.req.header("Idempotency-Key");
   if (key !== undefined && !/^[\x21-\x7e]{1,128}$/.test(key)) throw invalidInput();
@@ -94,6 +95,10 @@ calendarRoutes.post("/calendars", async (context) => {
     INSERT INTO calendar_access (id, calendar_id, token_hash, kind, expires_at, created_at)
     VALUES (?, ?, ?, ?, ?, ?)
   `);
+  const countCreation = DB.prepare(`
+    INSERT INTO daily_stats (site_id, day, event_name, count) VALUES (?, date(?, 'unixepoch'), ?, 1)
+    ON CONFLICT (site_id, day, event_name) DO UPDATE SET count = count + 1
+  `);
   const statements = [
     DB.prepare(`
       INSERT INTO calendars (
@@ -109,10 +114,8 @@ calendarRoutes.post("/calendars", async (context) => {
     ...schedule.slots.map((slot) => insertSlot.bind(crypto.randomUUID(), id, slot.slotNo, slot.localDate, slot.unlockAt)),
     insertAccess.bind(crypto.randomUUID(), id, sessionHash, "session", now + sessionLifetime, now),
     insertAccess.bind(crypto.randomUUID(), id, recoveryHash, "recovery", null, now),
-    DB.prepare(`
-      INSERT INTO daily_stats (site_id, day, event_name, count) VALUES (?, date(?, 'unixepoch'), 'calendar_created', 1)
-      ON CONFLICT (site_id, day, event_name) DO UPDATE SET count = count + 1
-    `).bind(site.id, now),
+    countCreation.bind(site.id, now, "calendar_created"),
+    ...(data.source === "gift" ? [countCreation.bind(site.id, now, "create_from_gift_success")] : []),
   ];
   if (claim) statements.push(DB.prepare(`
     INSERT INTO idempotency_keys (site_id, scope, key_hash, request_hash, resource_id, created_at)
@@ -146,6 +149,22 @@ calendarRoutes.get("/calendars/:slug/slots", async (context) => {
   const db = context.env.DB;
   const calendar = await getCalendar(db, context.get("site").id, context.req.param("slug"));
   return context.json({ data: { items: (await getSlots(db, calendar.id)).map(publicSlot) } });
+});
+
+calendarRoutes.get("/calendars/:slug/poster", async (context) => {
+  const { DB } = context.env;
+  const calendar = await getCalendar(DB, context.get("site").id, context.req.param("slug"));
+  const [festival, policy] = await Promise.all([
+    findStoredFestival(DB, calendar), getMonetization(context.env, calendar.siteId, calendar.festivalId),
+  ]);
+  const access = policy.checkFeature("poster.download");
+  if (!access.allowed) throw new ApiError(403, access.reason, "The invitation poster is unavailable for this calendar.");
+  return context.json({ data: {
+    title: calendar.title,
+    nickname: calendar.nickname,
+    festival: festival ? `${festival.name ?? festival.festivalKey.replaceAll("-", " ")} ${festival.year}` : undefined,
+    url: calendarUrls(context.req.url, calendar.slug).shareUrl,
+  } });
 });
 
 calendarRoutes.get("/manage/:slug", async (context) => {

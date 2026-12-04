@@ -46,6 +46,7 @@ export async function getCatalog(db: D1Database, siteId: string, siteKey: string
       config,
       public: {
         id,
+        key: config.festivalKey,
         name: config.name ?? config.festivalKey.replaceAll("-", " "),
         year: config.year,
         startDate: config.startDate,

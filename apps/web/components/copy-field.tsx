@@ -2,7 +2,9 @@
 
 import { useId, useRef, useState } from "react";
 
-export function CopyField({ label, value }: { label: string; value: string }) {
+export function CopyField({ label, value, share }: {
+  label: string; value: string; share?: { title: string; onClick: () => void };
+}) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState("");
@@ -18,11 +20,27 @@ export function CopyField({ label, value }: { label: string; value: string }) {
     }
   }
 
+  async function nativeShare() {
+    if (!share) return;
+    share.onClick();
+    const data = { title: share.title, url: value };
+    try {
+      if (navigator.share && (!navigator.canShare || navigator.canShare(data))) {
+        await navigator.share(data);
+        return;
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+    }
+    await copy();
+  }
+
   return <div className="copy-field">
     <label htmlFor={id}>{label}</label>
     <div className="field-and-button">
       <input id={id} ref={input} value={value} readOnly spellCheck={false} />
-      <button className="button button-secondary" type="button" onClick={copy}>Copy link</button>
+      {share && <button className="button button-primary" type="button" onClick={nativeShare}>Share link</button>}
+      <button className="button button-secondary" type="button" onClick={() => { share?.onClick(); void copy(); }}>Copy link</button>
     </div>
     <p className="copy-status" role="status">{status}</p>
   </div>;

@@ -22,6 +22,7 @@ export async function createCalendar(_previous: CreateState, data: FormData): Pr
     nickname: textField(data, "nickname"), title: textField(data, "title"),
     description: textField(data, "description"), timezone: textField(data, "timezone"),
     allowAnonymous: data.has("allowAnonymous"),
+    source: textField(data, "source") === "gift" ? "gift" : undefined,
   };
   const values = { ...input, confirmed: data.has("confirmed") };
   if (!values.confirmed) return { values, error: "Confirm your time zone before creating a calendar." };

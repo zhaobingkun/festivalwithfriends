@@ -9,6 +9,7 @@ export type GiftArtwork = { name: string; image: string; animationKey: string };
 
 export type Festival = {
   id: string;
+  key: string;
   name: string;
   year: number;
   startDate: string;

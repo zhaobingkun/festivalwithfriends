@@ -30,14 +30,25 @@ test("fits 320px and 390px, shows every theme and wrapping, and has visible keyb
 test("creates a calendar, previews theme and date, and keeps the owner note private", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 860 });
   await page.goto("/themes");
-  await page.getByRole("link", { name: /Fireworks Night/ }).click();
-  await expect(page.getByRole("radio", { name: "Fireworks Night" })).toBeChecked();
+  const createUrl = await page.getByRole("link", { name: /Fireworks Night/ }).getAttribute("href");
+  let resumeHydration!: () => void;
+  const hydration = new Promise<void>((resolve) => { resumeHydration = resolve; });
+  await page.route(/\/_next\/static\/chunks\/.*\.js$/, async (route) => {
+    await hydration;
+    await route.continue();
+  });
   const form = page.getByRole("form", { name: "Calendar setup" });
-  await form.getByRole("textbox", { name: "Your name" }).fill("Alex");
-  await form.getByRole("textbox", { name: "Calendar title" }).fill("The midnight club");
-  await form.getByRole("textbox", { name: "Private note" }).fill("Only the owner should see this text");
-  await form.getByRole("combobox", { name: /^Time zone/ }).fill("Asia/Tokyo");
-  await form.getByRole("checkbox", { name: "I confirm this time zone" }).check();
+  try {
+    await page.goto(createUrl!, { waitUntil: "commit" });
+    await expect(page.getByRole("radio", { name: "Fireworks Night" })).toBeChecked();
+    await form.getByRole("textbox", { name: "Your name" }).fill("Alex");
+    await form.getByRole("textbox", { name: "Calendar title" }).fill("The midnight club");
+    await form.getByRole("textbox", { name: "Private note" }).fill("Only the owner should see this text");
+    await form.getByRole("combobox", { name: /^Time zone/ }).fill("Asia/Tokyo");
+    await form.getByRole("checkbox", { name: "I confirm this time zone" }).check();
+  } finally {
+    resumeHydration();
+  }
   await expect(page.getByRole("complementary", { name: "Calendar preview" })).toContainText("The midnight club");
   await noHorizontalScroll(page);
   await form.getByRole("button", { name: "Create my calendar" }).click();

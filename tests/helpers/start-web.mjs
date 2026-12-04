@@ -1,11 +1,12 @@
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { getPlatformProxy } from "wrangler";
 import festival from "../../configs/festivals/new-year-2027.json" with { type: "json" };
 
 const port = process.argv[2] ?? "8789";
+const publicationFixture = process.argv[3] === "--mock-vendors";
 const directory = await mkdtemp(join(tmpdir(), "festival-e2e-"));
 const state = join(directory, "state");
 const wrangler = resolve("node_modules/wrangler/bin/wrangler.js");
@@ -37,13 +38,37 @@ try {
         config_json = json_set(config_json, '$.startDate', ?1, '$.endDate', ?2)
         WHERE site_id = ?3 AND festival_key = ?4 AND year = ?5 AND version = ?6
       `).bind(start, end, festival.siteKey, festival.festivalKey, festival.year, festival.version).run();
+      if (publicationFixture) {
+        await platform.env.DB.batch([
+          platform.env.DB.prepare("UPDATE ad_configs SET enabled = 1, publisher_id = ?, slots_json = ?, route_allowlist_json = ? WHERE site_id = ?")
+            .bind("ca-pub-0000000000000000", '["100"]', '["/","/new-year","/unknown"]', festival.siteKey),
+          platform.env.DB.prepare("UPDATE sites SET config_json = ? WHERE id = ?")
+            .bind(JSON.stringify({ analytics: { enabled: true, measurementId: "G-TEST1234" } }), festival.siteKey),
+        ]);
+      }
     } finally {
       await platform.dispose();
     }
   }
 
-  worker = spawn(process.execPath, [wrangler, "dev", "--local", "-c", "apps/web/wrangler.jsonc",
-    "-c", "apps/api/wrangler.jsonc", "--persist-to", state, "--port", port], { stdio: "inherit" });
+  let webConfig = "apps/web/wrangler.jsonc";
+  let apiConfig = "apps/api/wrangler.jsonc";
+  if (publicationFixture) {
+    // Only Playwright tests with an external-request interception rule use these flags.
+    const web = JSON.parse(await readFile(webConfig, "utf8"));
+    const api = JSON.parse(await readFile(apiConfig, "utf8"));
+    web.main = resolve("apps/web", web.main);
+    web.assets.directory = resolve("apps/web", web.assets.directory);
+    web.vars = { APP_ENV: "production", SITE_HOSTS: { "127.0.0.1": festival.siteKey } };
+    api.main = resolve("apps/api", api.main);
+    api.d1_databases[0].migrations_dir = resolve("migrations");
+    Object.assign(api.vars, { APP_ENV: "production", ADS_APPROVED: true, ADS_CMP_READY: true, GA4_APPROVED: true });
+    webConfig = join(directory, "web.json");
+    apiConfig = join(directory, "api.json");
+    await Promise.all([writeFile(webConfig, JSON.stringify(web)), writeFile(apiConfig, JSON.stringify(api))]);
+  }
+  worker = spawn(process.execPath, [wrangler, "dev", "--local", "-c", webConfig,
+    "-c", apiConfig, "--persist-to", state, "--port", port], { stdio: "inherit" });
   process.exitCode = await new Promise((done, fail) => {
     worker.once("error", fail);
     worker.once("exit", (code) => done(code ?? 0));

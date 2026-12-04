@@ -1,0 +1,25 @@
+{
+  "new-year": {
+    "intro": "Turn the days around New Year into a shared countdown. Friends pick a day and leave you a private wish, and you open each note on its scheduled date.",
+    "landing": {
+      "path": "/new-year-countdown-calendar",
+      "title": "New Year Countdown Calendar",
+      "description": "Create a free New Year countdown calendar to share with friends. Collect private wishes and open them one day at a time in your time zone.",
+      "lead": "A New Year countdown calendar gives each day its own place for a wish from a friend. Create it, send the public link, and read the wishes when their dates arrive.",
+      "sections": [
+        {
+          "heading": "How do friends take part?",
+          "text": "Send your public link in the chat where your group already talks. Friends can choose any open day and add a short message with a gift wrap. One wish fills one day, so people who arrive later can see exactly where there is still room."
+        },
+        {
+          "heading": "Does the countdown work across time zones?",
+          "text": "The calendar follows the host’s time zone. Someone overseas can send a wish whenever they have a spare moment. If a day is already open in the host’s time zone, a new wish on that day can be read as soon as it arrives."
+        },
+        {
+          "heading": "What should I ask people to write?",
+          "text": "Try one clear prompt. Ask each friend for a memory from the past year, a small thing they hope you get to do next year, or a recommendation you can try together. Give people permission to keep it to one sentence."
+        }
+      ]
+    }
+  }
+}

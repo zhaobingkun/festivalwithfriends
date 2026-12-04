@@ -1,4 +1,5 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
+import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import type { SiteConfig } from "./catalog";
 
@@ -31,9 +32,9 @@ export async function siteApi(path: string, init?: RequestInit, options: { cooki
   return api.route(new Request(new URL(path, origin), { ...init, headers: forward }), { hostname, siteKey });
 }
 
-export async function getSiteConfig(): Promise<SiteConfig> {
+export const getSiteConfig = cache(async (): Promise<SiteConfig> => {
   const response = await siteApi("/api/v1/site/config");
   if (!response.ok) throw new Error("The festival catalog is unavailable.");
   const { data }: { data: SiteConfig } = await response.json();
   return data;
-}
+});

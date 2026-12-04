@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { CSSProperties } from "react";
 import type { Theme } from "../lib/catalog";
 
@@ -6,7 +5,7 @@ export function ThemeCards({ themes, festivalId }: { themes: Theme[]; festivalId
   return <ul className="theme-grid">
     {themes.map((theme) => (
       <li key={theme.id}>
-        <Link className="theme-card" href={`/create?festival=${festivalId}&theme=${theme.id}`}>
+        <a className="theme-card" href={`/create?festival=${festivalId}&theme=${theme.id}`}>
           <span aria-hidden="true" className="theme-swatch" style={{
             "--theme-ink": theme.colors.background,
             "--theme-accent": theme.colors.accent,
@@ -21,7 +20,7 @@ export function ThemeCards({ themes, festivalId }: { themes: Theme[]; festivalId
             {theme.description && <span>{theme.description}</span>}
             <span className="text-link">Use this theme <span aria-hidden="true">→</span></span>
           </span>
-        </Link>
+        </a>
       </li>
     ))}
   </ul>;
