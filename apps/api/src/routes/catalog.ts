@@ -9,9 +9,11 @@ export const catalogRoutes = new Hono<ApiEnv>();
 
 function featureItems(festival: Awaited<ReturnType<typeof getCatalog>>["festivals"][number],
   commercial: Awaited<ReturnType<typeof getMonetization>>) {
+  const animations = new Set(Object.values(festival.config.giftCatalog ?? {}).map(({ animationKey }) => animationKey));
   const keys = [
     ...festival.config.themeKeys.map((id) => `theme.${id}`),
     ...festival.config.giftTypes.map((id) => `gift.${id}`),
+    ...[...animations].map((key) => `animation.${key}`),
     "poster.download",
   ];
   return keys.map((key) => ({ key, ...commercial.checkFeature(key) }));

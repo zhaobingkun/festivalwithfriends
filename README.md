@@ -6,6 +6,7 @@
 - [V1.3 开发基线](docs/Festival_With_Friends_Development_Spec.md)
 - [D1–D7 实施计划](docs/IMPLEMENTATION_PLAN.md)
 - [开发进度与沟通记录](docs/PROGRESS.md)
+- [D7 验收与发布手册](docs/D7_ACCEPTANCE.md)
 - [项目经验](memory.md)
 
 ## 本地初始化
@@ -44,7 +45,7 @@ pnpm test:e2e
 
 `pnpm test` 使用独立、内存中的 D1。E2E 使用已构建的 OpenNext Worker，自动启动隔离的本地 D1 并应用迁移及 seed。首次浏览器测试可执行 `pnpm exec playwright install chromium`，或设置 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 使用已有的 Chromium。说明见 [D1 验证记录](docs/PROGRESS.md)。
 
-两套 `wrangler.staging.jsonc` 为 staging 配置样板。D7 前补录已获授权的域名、数据库绑定与凭证。当前本地配置和 CI 仅运行本地 Workers 与 D1。
+两套 `wrangler.staging.jsonc` 为 staging 配置样板。远程验收前补录已获授权的域名、数据库绑定与凭证。当前本地配置和 CI 仅运行本地 Workers 与 D1。
 
 ## D2 API 与本地运营命令
 
@@ -111,3 +112,16 @@ pnpm cleanup:local --site new-year
 pnpm cleanup:local --site new-year --state-dir /path/to/isolated/local-d1
 pnpm cleanup:local --site new-year --state-dir /path/to/isolated/local-d1 --apply
 ```
+
+## D7 本地发布演练
+
+在仓库根目录构建，分别执行负载和移动性能测试。两项测试均自动创建并清理隔离的本地 D1，性能测试使用与 E2E 相同的 Chromium 安装方式。
+
+```sh
+pnpm build
+pnpm load:local
+pnpm perf:local
+pnpm rollback:local --previous-dir /path/to/built/d6-checkout
+```
+
+版本回滚需要在另一个目录构建前一 Git 版本。脚本验证从当前版本切回前一版本、重新前进，以及将回滚前的备份导入全新的本地 D1。新赠送同时校验礼盒与关联动画的配置，历史礼物保留原有拆礼效果。具体结果、远程 staging 前置条件和回滚步骤见 [D7 验收与发布手册](docs/D7_ACCEPTANCE.md)。

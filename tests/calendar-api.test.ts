@@ -244,9 +244,12 @@ describe("D2 commercial policy and local operations", () => {
   const feature = { kind: "feature", siteId, featureKey: `theme.${testTheme}` } as const;
 
   it("resolves four modes within the site and platform gates", () => {
-    for (const name of ["FREE", "ADS_ONLY", "PAID_ONLY", "HYBRID"] as const) {
-      const result = resolveMonetization({ siteMode: name, allowAds: true, allowTestPayments: true });
-      expect(result.mode).toBe(name);
+    for (const [mode, adsEligible, paymentsEligible] of [
+      ["FREE", false, false], ["ADS_ONLY", true, false],
+      ["PAID_ONLY", false, true], ["HYBRID", true, true],
+    ] as const) {
+      expect(resolveMonetization({ siteMode: mode, allowAds: true, allowTestPayments: true }))
+        .toEqual({ mode, adsEligible, paymentsEligible });
     }
     expect(resolveMonetization({
       siteMode: "FREE", festivalMode: "HYBRID", allowAds: true, allowTestPayments: true,
@@ -280,7 +283,10 @@ describe("D2 commercial policy and local operations", () => {
     expect(await readCommercialConfig(db, feature)).toMatchObject({ price_minor: 99 });
     const version = (await readCommercialConfig(db, mode))!.version;
     const change = { target: mode, action: "update", expectedVersion: version, actor: "operator", input: "PAID_ONLY" } as const;
-    await expect(updateCommercialConfig(db, { ...change, testPaid: false })).rejects.toThrow("PAYMENT_DISABLED");
+    for (const input of ["PAID_ONLY", "HYBRID"] as const) {
+      await expect(updateCommercialConfig(db, { ...change, input, testPaid: false })).rejects.toThrow("PAYMENT_DISABLED");
+    }
+    expect(await readCommercialConfig(db, mode)).toMatchObject({ mode: "ADS_ONLY", version });
 
     const result = await updateCommercialConfig(db, { ...change, testPaid: true });
     try {
@@ -840,4 +846,142 @@ describe("D6 security and local operations", () => {
       { id: next.id, festival_id: "site-a-festival-v2", max_gifts_per_visitor: 2 },
     ]));
   });
+});
+
+describe("D7 commercial release checks", () => {
+  it("allows historical wishes through a paid simulation, rejects forged prices, and resumes free delivery", async () => {
+    const calendar = await giftCalendar();
+    const [oldSlot, nextSlot] = calendar.slots;
+    expect((await send(calendar.base, oldSlot.id)).status).toBe(201);
+    await db.prepare("UPDATE calendar_slots SET unlock_at = 0 WHERE id = ?").bind(oldSlot.id).run();
+    const feature = { kind: "feature", siteId, featureKey: "gift.star" } as const;
+    const mode = { kind: "mode", siteId } as const;
+    const operator = { actor: "release-fixture", testPaid: true };
+    const rules = await updateCommercialConfig(db, {
+      ...operator, target: feature, action: "update", expectedVersion: (await readCommercialConfig(db, feature))?.version ?? 0,
+      input: { enabled: true, accessMode: "paid", currency: "USD", priceMinor: 99, productKey: "synthetic-star" },
+    });
+    const switching = await updateCommercialConfig(db, {
+      ...operator, target: mode, action: "update", expectedVersion: (await readCommercialConfig(db, mode))!.version, input: "PAID_ONLY",
+    });
+    try {
+      const deliver = (extra: object = {}) => request(calendar.base + "/gifts", {
+        payload: { ...signedWish, slotId: nextSlot.id, ...extra }, testPayments: true,
+      });
+      await expectCode(await deliver({ effectivePrice: 0, productKey: "claimed-product" }), 400, "INVALID_INPUT");
+      await expectCode(await deliver({ featureKey: "gift.free-wrapping" }), 400, "INVALID_INPUT");
+      await expectCode(await deliver(), 403, "PAYMENT_DISABLED");
+      const opened = await request(`${calendar.base}/slots/${oldSlot.id}/open`, {
+        method: "POST", cookies: calendar.cookie, testPayments: true,
+      });
+      expect(opened.status).toBe(200);
+      expect(await opened.json()).toMatchObject({ data: { message: signedWish.message } });
+      expect((await request(calendar.base, {
+        method: "PATCH", cookies: calendar.cookie, testPayments: true, payload: { title: "Historical wish remains available" },
+      })).status).toBe(200);
+      const live = await request("/features", { environment: "production", testPayments: true });
+      expect(await live.json()).toMatchObject({ data: { monetizationMode: "FREE" } });
+      await expectCode(await request("/orders", { payload: { featureKey: "gift.star" }, testPayments: true }), 404, "NOT_FOUND");
+
+      const freeMode = await updateCommercialConfig(db, {
+        ...operator, target: mode, action: "update", expectedVersion: switching.version, input: "FREE",
+      });
+      expect(freeMode.version).toBe(switching.version + 1);
+      const config = await request("/site/config", { environment: "production", adsApproved: true, cmpReady: true });
+      expect(await config.json()).toMatchObject({ data: { monetizationMode: "FREE", adsConfig: { enabled: false } } });
+      expect((await deliver()).status).toBe(201);
+      expect(await readCommercialConfig(db, feature)).toMatchObject({ price_minor: 99 });
+    } finally {
+      await updateCommercialConfig(db, {
+        ...operator, target: mode, action: "rollback", expectedVersion: (await readCommercialConfig(db, mode))!.version,
+        auditId: switching.auditId,
+      });
+      await updateCommercialConfig(db, {
+        ...operator, target: feature, action: "rollback", expectedVersion: rules.version, auditId: rules.auditId,
+      });
+    }
+  });
+
+  it("blocks site-disabled features even when a festival override requests access", async () => {
+    const calendar = await giftCalendar();
+    const festivalId = (await db.prepare("SELECT festival_id FROM calendars WHERE id = ?")
+      .bind(calendar.id).first<string>("festival_id"))!;
+    const base = { kind: "feature", siteId, featureKey: "poster.download" } as const;
+    const override = { ...base, festivalId };
+    const policy = { currency: "USD", accessMode: "free", priceMinor: 0, productKey: null };
+    const change = { actor: "release-fixture", testPaid: false, action: "update" } as const;
+    const global = await updateCommercialConfig(db, {
+      ...change, target: base, expectedVersion: (await readCommercialConfig(db, base))?.version ?? 0,
+      input: { ...policy, enabled: false },
+    });
+    const scoped = await updateCommercialConfig(db, {
+      ...change, target: override, expectedVersion: 0, input: { ...policy, enabled: true },
+    });
+    try {
+      await expectCode(await request(calendar.base + "/poster"), 403, "FEATURE_DISABLED");
+      const anotherSite = await request("/features", { crossSite: true });
+      expect(await anotherSite.json()).toMatchObject({ data: { items: expect.arrayContaining([
+        expect.objectContaining({ key: "poster.download", allowed: true }),
+      ]) } });
+    } finally {
+      await updateCommercialConfig(db, { ...change, action: "rollback", target: override, expectedVersion: scoped.version, auditId: scoped.auditId });
+      await updateCommercialConfig(db, { ...change, action: "rollback", target: base, expectedVersion: global.version, auditId: global.auditId });
+    }
+  });
+
+  it("keeps creation available when site mode or advertising settings are unavailable", async () => {
+    const opts = { crossSite: true, environment: "production", adsApproved: true, cmpReady: true };
+    await db.prepare(`INSERT INTO ad_configs (site_id, enabled, publisher_id, slots_json, route_allowlist_json, version)
+      VALUES ('site-b',1,'ca-pub-0000000000000000','bad-json','["/"]',1)`).run();
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const ad = await request("/site/advertising?path=%2F", opts);
+      expect(await ad.json()).toEqual({ data: null });
+      await db.prepare("UPDATE monetization_configs SET active = 0 WHERE site_id = 'site-b' AND scope_key = 'site'").run();
+      const config = await request("/site/config", opts);
+      expect(await config.json()).toMatchObject({ data: {
+        monetizationMode: "FREE", adsConfig: { enabled: false },
+      } });
+      expect(warning).toHaveBeenCalledWith(expect.stringContaining("using free mode"));
+      expect((await request("/calendars", { ...opts, payload: input })).status).toBe(201);
+    } finally {
+      warning.mockRestore();
+    }
+  });
+});
+
+it("checks animation policy independently for new gifts while preserving historical effects", async () => {
+  const configured = {
+    ...fixture, version: 3,
+    giftCatalog: { star: { name: "Starlight box", image: "/gifts/star.webp", animationKey: "sparkles" } },
+  };
+  await db.prepare("INSERT INTO festivals VALUES (?,?,?,2099,3,?,?,?,?)")
+    .bind("site-a-festival-v3", siteId, configured.festivalKey, configured.startDate, configured.endDate, configured.unlockMode,
+      JSON.stringify(configured)).run();
+  const calendar = await giftCalendar();
+  const [oldSlot, newSlot] = calendar.slots;
+  expect((await send(calendar.base, oldSlot.id)).status).toBe(201);
+  const feature = { kind: "feature", siteId, featureKey: "animation.sparkles" } as const;
+  const operator = { actor: "release-fixture", testPaid: false };
+  const change = await updateCommercialConfig(db, {
+    ...operator, target: feature, action: "update", expectedVersion: 0,
+    input: { enabled: false, accessMode: "free", currency: "USD", priceMinor: 0, productKey: null },
+  });
+  try {
+    const rules = await request("/features");
+    expect(await rules.json()).toMatchObject({ data: { items: expect.arrayContaining([
+      expect.objectContaining({ key: "gift.star", allowed: true }),
+      expect.objectContaining({ key: "animation.sparkles", allowed: false }),
+    ]) } });
+    expect(await (await request(calendar.base + "/gift-options")).json()).toMatchObject({ data: { items: [] } });
+    await expectCode(await send(calendar.base, newSlot.id), 403, "FEATURE_DISABLED");
+    await db.prepare("UPDATE calendar_slots SET unlock_at = 0 WHERE id = ?").bind(oldSlot.id).run();
+    const historical = await request(`${calendar.base}/slots/${oldSlot.id}/open`, { method: "POST", cookies: calendar.cookie });
+    expect(historical.status).toBe(200);
+    expect(await historical.json()).toMatchObject({ data: { artwork: { animationKey: "sparkles" } } });
+  } finally {
+    await updateCommercialConfig(db, {
+      ...operator, target: feature, action: "rollback", expectedVersion: change.version, auditId: change.auditId,
+    });
+  }
 });

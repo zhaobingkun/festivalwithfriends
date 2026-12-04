@@ -21,7 +21,11 @@
     "db:seed:local": "node scripts/seed-local.mjs",
     "commercial:local": "node scripts/commercial-config.mjs",
     "reports:local": "node scripts/moderation.mjs",
-    "cleanup:local": "node scripts/cleanup.mjs"
+    "cleanup:local": "node scripts/cleanup.mjs",
+    "load:local": "node scripts/load-local.mjs",
+    "deploy:staging": "node scripts/deploy-staging.mjs",
+    "rollback:local": "node scripts/rehearse-rollback.mjs",
+    "perf:local": "node scripts/mobile-local.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",

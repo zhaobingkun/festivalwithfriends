@@ -39,7 +39,7 @@ npm 官方注册表版本与 peer 范围已核对。下表的应用依赖为 D1 
 | **D7 staging 验收及回滚** | 使用明确授权的隔离 staging Worker、D1、密钥与域名；执行 migration、冒烟、全量回归、性能基准和回滚演练。形成发布手册，准备生产人工审批。回退 Worker 版本，同时验证前后版本可读向前兼容 schema；用隔离数据演练备份恢复。 | T01–T48 逐条留证。50 并发虚拟用户持续 5 分钟，目标意外错误率 <1%、核心 API p95 <800 ms。记录地域与负载。移动目标 LCP ≤2.5 s、CLS ≤0.1、INP ≤200 ms，注明实验室测量与待上线确认的实测项。 |
 | **D8–D12 按需补齐** | 完成视觉物料、动画可访问性和商业配置策略验收。若余项影响 staging 发布，完成后再执行最终验收。 | T25–T48 全部验证，包括配置优先级与冲突、商业模式切换、广告隐私、支付禁用和历史权益。 |
 
-每阶段执行 `pnpm lint`、`pnpm typecheck`、`pnpm test`、`pnpm build`。D1 起提供 `pnpm dev`、`pnpm db:migrate:local`，页面阶段执行 `pnpm test:e2e`，D7 使用 `pnpm deploy:staging`。构建或测试失败先修复，随后更新 `docs/PROGRESS.md` 与必要的 `memory.md`，保留阶段 Git commit。D7 对差异逐条列明实测、待验与用户确认的例外。
+每阶段执行 `pnpm lint`、`pnpm typecheck`、`pnpm test`、`pnpm build`。D1 起提供 `pnpm dev`、`pnpm db:migrate:local`，页面阶段执行 `pnpm test:e2e`。D7 先进行本地验收，远程目标经授权后使用 `pnpm deploy:staging`。构建或测试失败先修复，随后更新 `docs/PROGRESS.md` 与必要的 `memory.md`，保留阶段 Git commit。D7 对差异逐条列明实测、待验与用户确认的例外。
 
 ## 核心实现及风险控制
 
@@ -47,7 +47,7 @@ npm 官方注册表版本与 peer 范围已核对。下表的应用依赖为 D1 
 - **并发及失败**。创建和赠送使用 D1 batch 或原子 SQL。赠送触发器将配额检查与更新绑定到插入，格子由唯一约束保护。原子写入幂等记录和关键统计，失败后无残留。打开礼物要在同一成功路径判断首次打开。SQLite 预检之外，在本地 D1 和 staging 复验。参考 [D1 batch 事务](https://developers.cloudflare.com/d1/worker-api/d1-database/#batch)及 [D1 外键约束](https://developers.cloudflare.com/d1/sql-api/foreign-keys/)。
 - **安全与恢复**。使用独立高熵公开 slug、恢复令牌和管理会话。只持久化凭证哈希。URL fragment 在 POST 交换后清除，恢复响应不缓存，恢复页禁用 referrer 与第三方统计。Origin、站点、会话、资源归属和 Turnstile 在服务端校验，读取权限早于礼物内容读取。
 - **SEO 与性能**。一期公开内容按已列路由实现，教程和主题页承担 Hub，首页与新年落地页分开解决分享日历和跨年倒计时的搜索意图。首页目标约 600–800 个有效英文词。私密及用户生成路由 noindex，排除 sitemap。按本站主域名生成 canonical，staging 防索引。脚本加载遵循同意及性能预算，移动首屏优先轻量素材和真实控件语义。
-- **上线与数据**。按环境隔离 secrets 和绑定，D1 发布检查 Worker gzip 体积与免费额度边界。清理先 dry-run；回滚保留前一 Worker 版本与合成数据恢复点。参考 [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)。
+- **上线与数据**。按环境隔离 secrets 和绑定，发布时记录 Worker 打包大小并核对 Workers 与 D1 免费额度。清理先 dry-run，回滚保留前一 Worker 版本与合成数据恢复点。参考 [Workers 平台限制](https://developers.cloudflare.com/workers/platform/limits/)与 [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)。
 
 ## 已确认决策与执行约束
 
@@ -81,4 +81,5 @@ npm 官方注册表版本与 peer 范围已核对。下表的应用依赖为 D1 
 | 硬限流实现 | D6 已确认保留 D1 原子计数和短期 HMAC 标识，由数据库原子配额约束赠送次数。若 D7 压测达不到目标，再确认 Durable Objects 方案。参考 [Workers 限流一致性](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/#accuracy)。 |
 | 清理调度和运营 | D6 已确认提供本地预览和隔离执行，365 天为演练参数。正式保留周期、每日调度、运营访问、儿童安全、隐私与同意文案待发布前确认。 |
 | 品牌、域名与范围 | D3 确认展示品牌和素材使用权，D5 前确认一期规范主域名及节日路径、GA4/GSC 和是否另开 SEO 内容页。执行手册建议首版 15–30 页，建议一期按 V1.3 的公共内容路由和节日入口验收。阶段性开发使用本地测试 hostname。 |
-| Staging 与费用 | D7 前确认可用 Cloudflare 账号、staging 绑定及授权。正式域名、生产部署、付费服务与破坏性迁移单独审批。 |
+| Staging 与费用 | D7 已确认先做本地验收。远程 staging 待确认 Cloudflare 账号、独立 Worker、D1、域名及授权。正式域名、生产部署、付费服务与破坏性迁移单独审批。 |
+| 礼盒与动画定价 | D7 已确认新赠送同时校验礼盒及关联动画，保留已送礼物的拆礼效果。 |

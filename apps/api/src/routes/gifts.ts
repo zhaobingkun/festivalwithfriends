@@ -38,6 +38,12 @@ async function replayGift(context: Context<ApiEnv>, scope: string, keyHash: stri
   return context.json({ data: { giftId: receipt.resource_id, slotId } });
 }
 
+function giftAccess(commercial: Awaited<ReturnType<typeof getMonetization>>, giftType: string, animationKey?: string) {
+  const wrapping = commercial.checkFeature(`gift.${giftType}`);
+  if (!wrapping.allowed || !animationKey) return wrapping;
+  return commercial.checkFeature(`animation.${animationKey}`);
+}
+
 giftRoutes.get("/calendars/:slug/gift-options", async (context) => {
   const { DB } = context.env;
   const calendar = await getCalendar(DB, context.get("site").id, context.req.param("slug"));
@@ -48,7 +54,7 @@ giftRoutes.get("/calendars/:slug/gift-options", async (context) => {
     allowAnonymous: calendar.allowAnonymous,
     verification: publicVerification(context.env),
     maxMessageLength: config.maxMessageLength,
-    items: config.giftTypes.filter((key) => commercial.checkFeature(`gift.${key}`).allowed)
+    items: config.giftTypes.filter((key) => giftAccess(commercial, key, config.giftCatalog?.[key]?.animationKey).allowed)
       .map((key) => ({ key, artwork: config.giftCatalog?.[key] ?? null })),
   } });
 });
@@ -76,7 +82,7 @@ giftRoutes.post("/calendars/:slug/gifts", async (context) => {
   if (!config.giftTypes.includes(input.giftType) || Array.from(input.message).length > config.maxMessageLength) {
     throw invalidInput();
   }
-  const access = commercial.checkFeature(`gift.${input.giftType}`);
+  const access = giftAccess(commercial, input.giftType, config.giftCatalog?.[input.giftType]?.animationKey);
   if (!access.allowed) throw new ApiError(403, access.reason, "This gift wrapping is unavailable.");
 
   const challenge = await verifyTurnstile(context, "gift", input.turnstileToken);
