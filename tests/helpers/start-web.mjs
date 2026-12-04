@@ -8,6 +8,7 @@ import festival from "../../configs/festivals/new-year-2027.json" with { type: "
 const port = process.argv[2] ?? "8789";
 const publicationFixture = process.argv[3] === "--mock-vendors";
 const challengeFixture = process.argv[3] === "--mock-challenge";
+const launchHostname = process.argv[3] === "--launch" ? process.argv[4] : undefined;
 const directory = await mkdtemp(join(tmpdir(), "festival-e2e-"));
 const state = join(directory, "state");
 const wrangler = resolve("node_modules/wrangler/bin/wrangler.js");
@@ -24,10 +25,18 @@ process.on("SIGINT", stop);
 
 try {
   run(wrangler, "d1", "migrations", "apply", "DB", "--local", "-c", "apps/api/wrangler.jsonc", "--persist-to", state);
-  run("scripts/seed-local.mjs", "--validation");
-
-  // Test fixtures always include both a past slot and a future slot.
-  {
+  if (launchHostname) {
+    const seed = spawnSync(process.execPath, ["scripts/seed-local.mjs", "--staging-hostname", launchHostname], { encoding: "utf8" });
+    if (seed.status !== 0) throw new Error("Could not generate staging seed SQL.");
+    const input = join(directory, "staging-seed.sql");
+    await writeFile(input, seed.stdout);
+    const apply = () => run(wrangler, "d1", "execute", "DB", "--local",
+      "-c", "apps/api/wrangler.jsonc", "--persist-to", state, "--file", input);
+    apply();
+    apply();
+  } else {
+    run("scripts/seed-local.mjs", "--validation");
+    // Ongoing business tests need a past slot and a future slot in every season.
     const platform = await getPlatformProxy({
       configPath: resolve("apps/api/wrangler.jsonc"), persist: { path: join(state, "v3") }, remoteBindings: false,
     });
@@ -58,8 +67,7 @@ try {
 
   let webConfig = "apps/web/wrangler.jsonc";
   let apiConfig = "apps/api/wrangler.jsonc";
-  if (publicationFixture || challengeFixture) {
-    // Only Playwright tests with an external-request interception rule use these flags.
+  if (publicationFixture || challengeFixture || launchHostname) {
     const web = JSON.parse(await readFile(webConfig, "utf8"));
     const api = JSON.parse(await readFile(apiConfig, "utf8"));
     web.main = resolve("apps/web", web.main);
@@ -73,6 +81,10 @@ try {
     if (challengeFixture) Object.assign(api.vars, {
       TURNSTILE_ENABLED: true, TURNSTILE_SITE_KEY: "synthetic-challenge-site-key", TURNSTILE_SECRET_KEY: "synthetic-challenge-secret",
     });
+    if (launchHostname) {
+      web.vars = { APP_ENV: "staging", SITE_HOSTS: { [launchHostname]: festival.siteKey } };
+      api.vars.APP_ENV = "staging";
+    }
     webConfig = join(directory, "web.json");
     apiConfig = join(directory, "api.json");
     await Promise.all([writeFile(webConfig, JSON.stringify(web)), writeFile(apiConfig, JSON.stringify(api))]);

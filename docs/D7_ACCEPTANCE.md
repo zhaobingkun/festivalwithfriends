@@ -10,6 +10,17 @@
 
 ## 实测结果
 
+### 首发配置空库演练
+
+`pnpm smoke:launch:local` 按仓库原始数据启动隔离的 staging 配置。迁移后两次应用初始化 SQL，目录仍只有 New Year 2027、3 套主题与 10 种礼盒。活动保留 2026-12-25 至 2027-01-01 的 8 个格子。合成主机名为 `staging.festival.test`，返回自身的 canonical 和 noindex，广告和统计关闭。未登记主机、`/valentine` 及未启用的 `/ads.txt` 返回 404。
+
+| 时区 | 第 1 格解锁（UTC） | 第 8 格解锁（UTC） | 关闭创建及赠送（UTC） |
+| --- | --- | --- | --- |
+| America/Los_Angeles | 2026-12-25 08:00 | 2027-01-01 08:00 | 2027-01-02 08:00 |
+| Asia/Tokyo | 2026-12-24 15:00 | 2026-12-31 15:00 | 2027-01-01 15:00 |
+
+2026-12-04 实测两个时区都能创建及收礼，成功请求均返回 201。主人提前拆礼返回 403，公开 HTML 无礼物内容。演练使用本机时间判断当前阶段。T04 通过模拟时钟覆盖解锁边界，T15 通过隔离库测试截止后拒绝赠送。
+
 ### 发布设置与索引边界复查
 
 在本地 workerd 和隔离 D1 按生产设置运行，使用保留测试域名、模拟的联系邮箱和 Search Console HTML 验证值。浏览器禁用 JavaScript 并拦截回环地址之外的请求。逐一复查 sitemap 中的 10 个公开 URL，确认都返回 200，原始 HTML 有可读内容、独立 title 和 description、单个 H1、当前页 canonical、OG、Twitter Card、viewport 与 favicon。站内链接均返回 200，新年节日页与倒计时落地页互链。验证值只出现在首页，设置邮件后联系页进入 sitemap。
@@ -121,7 +132,7 @@
 ### 执行顺序
 
 1. 取得远程 staging 授权和资源标识。确认两套 Worker、隔离的 D1、账号、域名和访问控制。登记与 `SITE_HOSTS` 一致的有效域名映射。通过 Wrangler 管理 staging 专用 `RATE_LIMIT_HMAC_KEY`。确认私有 API 没有公开路由，两套 Worker 的公开预览均关闭。广告和 GA4 保持关闭，Turnstile 按验收目标独立开启。
-2. 记录两套 Worker 的当前版本、D1 迁移版本和远程备份位置或 Time Travel 书签。查阅本次与前一 Worker 都能使用的向前兼容 schema。仅对已授权的 staging D1 审阅 `wrangler d1 migrations list DB --remote --config apps/api/wrangler.staging.jsonc`，再以相同参数执行 `migrations apply`。用合成日历运行冒烟。远程 D1 导出和 Time Travel 恢复应分别按 Cloudflare 的命令与流程操作。 [D1 Wrangler 命令](https://developers.cloudflare.com/d1/wrangler-commands/) · [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)
+2. 记录两套 Worker 的当前版本、D1 迁移版本和远程备份位置或 Time Travel 书签。查阅本次与前一 Worker 都能使用的向前兼容 schema。仅对已授权的 staging D1 审阅 `wrangler d1 migrations list DB --remote --config apps/api/wrangler.staging.jsonc`，再以相同参数执行 `migrations apply`。初始化未配置的 staging D1 时，先运行 `pnpm db:seed:staging:sql <已确认的 staging 主机名> > <本地 SQL 文件>`。生成的 SQL 只包含首发站点、域名、活动、主题和默认商业配置。在核对当前记录、目标和内容后，通过 `pnpm exec wrangler d1 execute DB --remote --config apps/api/wrangler.staging.jsonc --file <审阅后的 SQL 文件>` 导入。远程 D1 导出和 Time Travel 恢复分别按 Cloudflare 的命令与流程操作。 [D1 Wrangler 命令](https://developers.cloudflare.com/d1/wrangler-commands/) · [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)
 3. 运行 `pnpm build` 后检查 `pnpm deploy:staging --dry-run` 的打包结果。核对 Workers 免费计划的现行限制，包括 64 MiB 解压后的脚本大小限制，记录打包工具报告的大小。取得发布授权并完成预检后执行 `pnpm deploy:staging --apply`，依次部署 API 与 Web。脚本验证隔离配置、绑定、已应用的迁移和域名映射。 [Workers 平台限制](https://developers.cloudflare.com/workers/platform/limits/)
 4. 验证域名校验、创建与会话、公开链接及 noindex、送礼和解锁、恢复、举报、隐私与 SEO；重跑 T01–T48 中仍待远程验证的项目。记录运行地域、数据量、时延、异常率和供应商兼容性。正式域名、联系邮箱、GA4、Google CMP、Search Console、保留策略与正式调度按负责人提供的资料及批准安排。
 5. 需要回滚时，先停止发布，记录失败时间和故障范围。按发布的逆序，使用 `pnpm exec wrangler rollback <VERSION_ID> --config <相应 staging Wrangler 配置>` 回退 Web，再回退 API。核对健康接口、现有日历、写入与拆礼统计。Worker 版本回滚保留 D1 的当前数据和迁移，需要单独评估数据库恢复。 [Cloudflare Worker 回滚](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)
