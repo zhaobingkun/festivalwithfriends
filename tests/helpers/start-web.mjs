@@ -44,7 +44,11 @@ try {
           platform.env.DB.prepare("UPDATE ad_configs SET enabled = 1, publisher_id = ?, slots_json = ?, route_allowlist_json = ? WHERE site_id = ?")
             .bind("ca-pub-0000000000000000", '["100"]', '["/","/new-year","/unknown"]', festival.siteKey),
           platform.env.DB.prepare("UPDATE sites SET config_json = ? WHERE id = ?")
-            .bind(JSON.stringify({ analytics: { enabled: true, measurementId: "G-TEST1234" } }), festival.siteKey),
+            .bind(JSON.stringify({
+              contactEmail: "help@festival.test",
+              googleSiteVerification: "synthetic-search-console",
+              analytics: { enabled: true, measurementId: "G-TEST1234" },
+            }), festival.siteKey),
         ]);
       }
     } finally {

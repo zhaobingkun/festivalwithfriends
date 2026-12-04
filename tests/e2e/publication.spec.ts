@@ -39,6 +39,109 @@ test("ships crawlable content and one site's public canonical URLs without index
   }
 });
 
+test.describe("local production publication settings", () => {
+  test.use({ baseURL: "http://127.0.0.1:8790", javaScriptEnabled: false });
+
+  test("lists only indexable canonical pages and keeps private, trial and error pages out of search", async ({ page, request, baseURL }) => {
+    const canonical = "https://new-year.festival.test";
+    const outsideRequests: string[] = [];
+    await page.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin === baseURL) return route.continue();
+      outsideRequests.push(url.origin);
+      return route.abort();
+    });
+
+    const sitemap = await request.get("/sitemap.xml");
+    expect(sitemap.ok()).toBe(true);
+    const locations = [...(await sitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
+    const paths = ["/", "/themes", "/how-it-works", "/faq", "/about", "/contact", "/privacy", "/terms",
+      "/new-year", "/new-year-countdown-calendar"];
+    expect(locations.sort()).toEqual(paths.map((path) => canonical + path).sort());
+    const descriptions = new Set<string>();
+    const titles = new Set<string>();
+    const links = new Set<string>();
+    for (const path of paths) {
+      const response = await page.goto(path, { waitUntil: "domcontentloaded" });
+      expect(response?.status(), path).toBe(200);
+      expect(response?.headers()["x-robots-tag"]).toBeUndefined();
+      const title = await page.title();
+      const description = await page.locator('meta[name="description"]').getAttribute("content");
+      expect(title, path).toBeTruthy();
+      expect(description, path).toBeTruthy();
+      titles.add(title);
+      descriptions.add(description!);
+      await expect(page.locator('head meta[name="robots"]')).toHaveAttribute("content", "index, follow");
+      await expect(page.locator('head link[rel="canonical"]')).toHaveAttribute("href", canonical + path);
+      await expect(page.locator('meta[property="og:url"]')).toHaveAttribute("content", canonical + path);
+      await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", canonical + "/art/social-card.jpg");
+      await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", /\S/);
+      await expect(page.locator('meta[property="og:description"]')).toHaveAttribute("content", description!);
+      await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute("content", "summary_large_image");
+      await expect(page.locator('meta[name="twitter:title"]')).toHaveAttribute("content", /\S/);
+      await expect(page.locator('meta[name="twitter:description"]')).toHaveAttribute("content", description!);
+      await expect(page.locator('meta[name="twitter:image"]')).toHaveAttribute("content", canonical + "/art/social-card.jpg");
+      await expect(page.locator('meta[name="viewport"]')).toHaveAttribute("content", /width=device-width/);
+      await expect(page.locator('link[rel="icon"]').first()).toHaveAttribute("href", /\/icon\.png/);
+      await expect(page.locator("main h1")).toHaveCount(1);
+      await expect(page.locator("main h1")).toBeVisible();
+      await expect(page.locator("main img:not([alt])")).toHaveCount(0);
+      const verification = page.locator('meta[name="google-site-verification"]');
+      if (path === "/") {
+        await expect(verification).toHaveAttribute("content", "synthetic-search-console");
+        await expect(page.getByRole("link", { name: "New Year 2027" })).toHaveAttribute("href", "/new-year");
+      } else {
+        await expect(verification).toHaveCount(0);
+      }
+      if (path === "/contact") {
+        await expect(page.getByRole("link", { name: "help@festival.test" })).toHaveAttribute("href", "mailto:help@festival.test");
+      }
+      if (path === "/new-year") {
+        await expect(page.locator('main a[href="/new-year-countdown-calendar"]')).toHaveCount(1);
+      }
+      if (path === "/new-year-countdown-calendar") {
+        await expect(page.locator('main a[href="/new-year"]')).toHaveCount(1);
+      }
+
+      for (const href of await page.locator('a[href^="/"]:not([href^="//"])').evaluateAll((anchors) =>
+        anchors.map((anchor) => anchor.getAttribute("href")!))) {
+        const url = new URL(href, canonical);
+        links.add(url.pathname + url.search);
+      }
+    }
+    expect(titles.size).toBe(paths.length);
+    expect(descriptions.size).toBe(paths.length);
+    expect(links.size).toBeGreaterThanOrEqual(paths.length);
+    for (const path of links) {
+      expect((await request.get(path, { maxRedirects: 0 })).status(), path).toBe(200);
+    }
+
+    const created = await request.post("/api/v1/calendars", {
+      headers: { origin: baseURL! },
+      data: {
+        festivalId: "new-year-2027", themeId: "midnight-gold", timezone: "UTC", nickname: "Search rehearsal",
+        allowAnonymous: true,
+      },
+    });
+    expect(created.status()).toBe(201);
+    const { data: { slug } } = await created.json();
+    for (const path of ["/create", "/recover", `/c/${slug}`, `/manage/${slug}`]) {
+      const response = await request.get(path);
+      expect(response.status(), path).toBe(200);
+      expect(response.headers()["x-robots-tag"], path).toBe("noindex");
+    }
+    const trial = await request.get("/valentine");
+    expect(trial.status()).toBe(200);
+    expect(await trial.text()).toMatch(/<meta name="robots" content="noindex, follow"/);
+    const missing = await request.get("/festival-does-not-exist");
+    expect(missing.status()).toBe(404);
+    expect(missing.headers()["x-robots-tag"]).toBe("noindex");
+    const robots = await request.get("/robots.txt");
+    expect(await robots.text()).toContain("Sitemap: " + canonical + "/sitemap.xml");
+    expect(outsideRequests).toEqual([]);
+  });
+});
+
 test("shares only the public link and downloads a local SVG across small viewports", async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "share", { value: undefined, configurable: true });

@@ -6,9 +6,15 @@
 
 2026-12-04，macOS arm64，Node.js 24.23.0、pnpm 11.25.0、Next.js 16.4.5、OpenNext 1.20.19、Wrangler 4.170.0。本地 workerd 通过 Web Worker、私有 API Worker 和隔离 D1 执行。浏览器用 Chromium。测试运行使用合成数据，广告、统计和 Turnstile 的供应商场景用本地响应模拟。
 
-`pnpm lint`、`pnpm typecheck`、`pnpm build` 通过。Vitest 42 项和 Playwright 19 项通过，无重试。
+`pnpm lint`、`pnpm typecheck`、`pnpm build` 通过。D7 首轮 Vitest 42 项、Playwright 19 项通过。发布设置与预检复查后，Vitest 43 项、Playwright 20 项通过，浏览器套件未重试。
 
 ## 实测结果
+
+### 发布设置与索引边界复查
+
+在本地 workerd 和隔离 D1 按生产设置运行，使用保留测试域名、模拟的联系邮箱和 Search Console HTML 验证值。浏览器禁用 JavaScript 并拦截回环地址之外的请求。逐一复查 sitemap 中的 10 个公开 URL，确认都返回 200，原始 HTML 有可读内容、独立 title 和 description、单个 H1、当前页 canonical、OG、Twitter Card、viewport 与 favicon。站内链接均返回 200，新年节日页与倒计时落地页互链。验证值只出现在首页，设置邮件后联系页进入 sitemap。
+
+创建一套合成日历后确认公开用户日历、管理、创建和恢复页在生产设置下仍返回 `X-Robots-Tag: noindex`。Valentine 演练页通过 HTML meta 保留 noindex，未知节日返回 404。已在本地验证索引信号和链接，正式域名的 Search Console 验证及 sitemap 提交待授权后进行。 [Google Search 索引控制](https://developers.google.com/search/docs/crawling-indexing/block-indexing) · [Sitemap 发布指南](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap)
 
 ### 负载
 
@@ -102,6 +108,18 @@
 
 ## 远程 staging 发布与回滚
 
+### 待确认的资源
+
+| 项目 | 需提供或核对 |
+| --- | --- |
+| 授权范围 | 确认允许操作的 Cloudflare staging 账号和资源。生产部署与任何付费服务另行确认。 |
+| Worker | Web、API 的确切名称，均须属于同一账号且已有可记录的部署版本。部署脚本要求名称以 `-staging` 结尾。 |
+| D1 | 隔离数据库的名称和 UUID，名称以 `-staging` 结尾。仓库样板中的全零 UUID 仍是占位值。 |
+| 域名 | staging 主机名及站点键。Web 的 `SITE_HOSTS` 与 staging D1 的域名登记必须一致。明确 Web 路由与访问控制，API 保持私有。 |
+| 凭证 | Cloudflare 操作凭证和 staging 专用 `RATE_LIMIT_HMAC_KEY` 由本机受控环境或 Cloudflare 管理。 |
+
+### 执行顺序
+
 1. 取得远程 staging 授权和资源标识。确认两套 Worker、隔离的 D1、账号、域名和访问控制。登记与 `SITE_HOSTS` 一致的有效域名映射。通过 Wrangler 管理 staging 专用 `RATE_LIMIT_HMAC_KEY`。确认私有 API 没有公开路由，两套 Worker 的公开预览均关闭。广告和 GA4 保持关闭，Turnstile 按验收目标独立开启。
 2. 记录两套 Worker 的当前版本、D1 迁移版本和远程备份位置或 Time Travel 书签。查阅本次与前一 Worker 都能使用的向前兼容 schema。仅对已授权的 staging D1 审阅 `wrangler d1 migrations list DB --remote --config apps/api/wrangler.staging.jsonc`，再以相同参数执行 `migrations apply`。用合成日历运行冒烟。远程 D1 导出和 Time Travel 恢复应分别按 Cloudflare 的命令与流程操作。 [D1 Wrangler 命令](https://developers.cloudflare.com/d1/wrangler-commands/) · [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)
 3. 运行 `pnpm build` 后检查 `pnpm deploy:staging --dry-run` 的打包结果。核对 Workers 免费计划的现行限制，包括 64 MiB 解压后的脚本大小限制，记录打包工具报告的大小。取得发布授权并完成预检后执行 `pnpm deploy:staging --apply`，依次部署 API 与 Web。脚本验证隔离配置、绑定、已应用的迁移和域名映射。 [Workers 平台限制](https://developers.cloudflare.com/workers/platform/limits/)
@@ -109,4 +127,4 @@
 5. 需要回滚时，先停止发布，记录失败时间和故障范围。按发布的逆序，使用 `pnpm exec wrangler rollback <VERSION_ID> --config <相应 staging Wrangler 配置>` 回退 Web，再回退 API。核对健康接口、现有日历、写入与拆礼统计。Worker 版本回滚保留 D1 的当前数据和迁移，需要单独评估数据库恢复。 [Cloudflare Worker 回滚](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)
 6. 库恢复先在隔离演练中核对数据范围、外键及统计差异。远程 Time Travel 恢复会改变整个目标 D1 的状态，执行前由负责人确认目标、恢复点和恢复点之后的写入影响。Cloudflare 免费 D1 当前保留最近 7 天的 Time Travel，项目正式备份保留期限仍待确认。 [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)
 
-本轮实际 `pnpm deploy:staging` 调用被自动审批拦截，审核指出当前仅授权本地验收，缺少远程资源标识与授权。默认 dry-run 参数和占位配置限制通过无网络的 Wrangler 替身测试验证。真实 Wrangler 的 staging 打包、远程部署及回滚仍待验证。
+D7 本地验收时，实际 `pnpm deploy:staging` 调用被自动审批拦截，审核指出仅授权本地验收，缺少远程资源标识与授权。后续使用无网络的 Wrangler 替身复查默认 dry-run、占位配置、待应用迁移和域名不符时的阻断行为，并验证预检通过后按 API、Web 顺序调用部署。真实 Wrangler 的 staging 打包、远程部署及回滚仍待验证。
