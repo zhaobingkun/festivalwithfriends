@@ -41,3 +41,21 @@
 3. 使用同一命令和 `refunded` 模拟退款。已选主题保持展示，切走后需要新权益才能再次选择。也可清除浏览器会话并通过私密恢复链接重新进入管理页，验证订单和有效权益随日历恢复。
 
 兼容性已在本地 workerd 验证。Web Crypto HMAC-SHA256 校验接受带有中文内容的原始请求字节，拒绝重序列化后的正文和缺失签名的请求。本地闭环使用合成订单、签名和固定的回环地址。Creem 真实测试账户、托管结账页和渠道回调需独立联调。
+
+## Creem 官方沙箱联调
+
+已提供只连接 `https://test-api.creem.io` 的本地命令。它核对 Winter Silver 测试商品是否有效、是否为一次性结账，以及价格与币种是否为 USD 2.99。结账请求只发送测试商品、数量 1 和不含个人信息的本地引用。付款后读取同一测试结账，核对已付状态、商品原价、含税实付和币种。本轮按 USD 直付验证，折扣和跨币种结算另测。 [Creem Test Mode](https://docs.creem.io/getting-started/test-mode) · [Creem OpenAPI](https://github.com/armitage-labs/creem/blob/main/packages/sdk/openapi.json)
+
+将 Creem Test Mode 的 API 密钥和 USD 2.99 测试商品 ID 保存到本机忽略的 `.wrangler/creem-test.env`，字段为 `CREEM_TEST_API_KEY` 和 `CREEM_TEST_PRODUCT_ID`。文件权限设为 `0600`。Creem 测试账户及测试商品配置就绪后，可以先核对商品，再创建一笔独立的测试结账。
+
+```sh
+pnpm creem:sandbox check
+ORDER_REFERENCE="festival-$(node -p 'crypto.randomUUID()')"
+pnpm creem:sandbox checkout "$ORDER_REFERENCE"
+CHECKOUT_ID="在此填入返回的 checkoutId"
+pnpm creem:sandbox status "$CHECKOUT_ID" "$ORDER_REFERENCE"
+```
+
+Creem CLI 的测试模式可把 `checkout.completed` 事件转发到本机 `http://127.0.0.1:8793/webhooks/creem`。将该测试回调的签名密钥保存到同一本机文件的 `CREEM_TEST_WEBHOOK_SECRET`，运行 `pnpm creem:sandbox listen "$CHECKOUT_ID" "$ORDER_REFERENCE"`。回调观察器验签、核对同一笔测试结账，只输出脱敏摘要。现有 staging 继续使用原入口，联调工具独立于应用订单和权益。 [Creem CLI 转发](https://docs.creem.io/code/cli) · [Creem Webhook](https://docs.creem.io/code/webhooks)
+
+当前凭证尚未配置。REST 和回调观察器使用合成响应验证。拿到官方测试结账和回调样本后，才能完成应用订单关联、真实沙箱退款以及支付事件到 D1 权益的联调。

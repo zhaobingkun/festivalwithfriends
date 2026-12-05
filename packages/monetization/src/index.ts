@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export { verifyPaymentSignature } from "./payment-signature";
+
 export const monetizationMode = z.enum(["FREE", "ADS_ONLY", "PAID_ONLY", "HYBRID"]);
 export const featureKeySchema = z.string().max(128).regex(/^[a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+$/);
 export const featurePolicySchema = z.object({

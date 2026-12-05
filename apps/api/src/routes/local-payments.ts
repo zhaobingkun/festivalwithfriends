@@ -1,9 +1,10 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { configKey } from "@festival/festival-config";
+import { verifyPaymentSignature } from "@festival/monetization";
 import { ownerSessionSql, requireOwner, slugSchema, storedFestival } from "../calendar-store";
 import { ApiError, invalidInput, notFound, readJson, type ApiEnv } from "../http";
-import { findProducts, localPaymentSecret, verifyLocalPayment } from "../local-payments";
+import { findProducts, localPaymentSecret } from "../local-payments";
 import { getMonetization } from "../monetization";
 import { hash } from "../security";
 
@@ -99,7 +100,7 @@ localPaymentRoutes.post("/payments/webhook", async (context) => {
   const secret = localPaymentSecret(context.env);
   if (!secret) throw notFound();
   const body = await context.req.arrayBuffer();
-  if (!await verifyLocalPayment(body, context.req.header("creem-signature") ?? "", secret)) {
+  if (!await verifyPaymentSignature(body, context.req.header("creem-signature") ?? "", secret)) {
     throw new ApiError(401, "INVALID_SIGNATURE", "This payment notification could not be verified.");
   }
   let input: unknown;
