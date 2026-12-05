@@ -52,3 +52,9 @@ pnpm waffo:sandbox verify "$ORDER_ID" "$RAW_BODY_FILE" "$SIGNATURE_FILE"
 ```
 
 Store Slug 创建的会话是独立渠道演练。Waffo 要求商户侧认证才能写入 `orderMerchantExternalId`，因此应用内订单关联还需使用测试商户凭证另行联调。接通权益前以保存的商户引用和渠道订单核对商品、币种及原价，并在 D1 事务内去重及更新权益。现有 staging 入口保持原配置。 [结账字段](https://docs.waffo.ai/api-reference/endpoints/orders/create-checkout-session) · [订单与支付查询](https://docs.waffo.ai/api-reference/endpoints/graphql/orders-and-payments)
+
+商户对账命令使用已带站内订单 UUID 的 Waffo 测试回调。请在 `.wrangler/waffo-test.env` 中配置 Test Mode 的 `WAFFO_TEST_MERCHANT_ID` 和 `WAFFO_TEST_MERCHANT_PRIVATE_KEY`。私钥在本机签署只读 GraphQL 请求。命令先验证回调原文、测试环境、商店、渠道订单和商户外部订单号，再核对渠道当前订单的状态、原价与实付总额。命令仅输出已核对的订单摘要。 [商户鉴权](https://docs.waffo.ai/api-reference/authentication) · [按商户外部订单号查询](https://docs.waffo.ai/api-reference/endpoints/graphql/orders-and-payments)
+
+```sh
+pnpm waffo:sandbox reconcile "$LOCAL_ORDER_ID" "$ORDER_ID" "$RAW_BODY_FILE" "$SIGNATURE_FILE"
+```

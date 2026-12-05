@@ -1,10 +1,12 @@
-import { createPublicKey, verify } from "node:crypto";
+import { createHash, createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
 import { z } from "zod";
 
 const origin = "https://api.waffo.ai";
 const storeId = z.string().regex(/^STO_[A-Za-z0-9]{1,120}$/);
 const productId = z.string().regex(/^PROD_[A-Za-z0-9]{1,120}$/);
 const orderId = z.string().regex(/^ORD_[A-Za-z0-9]{1,120}$/);
+const merchantId = z.string().regex(/^MER_[A-Za-z0-9]{1,120}$/);
+const orderReference = z.uuid();
 const offerSchema = z.object({
   storeSlug: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9-]{0,127}$/), storeId, productId,
   currency: z.literal("USD"), priceMinor: z.int().positive(),
@@ -22,29 +24,32 @@ const publicStore = z.object({ store: z.object({ id: storeId, slug: z.string(), 
 })) }) });
 const checkoutSchema = z.object({ sessionId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/), checkoutUrl: z.url() });
 
+async function callWaffo(path: "/v1/graphql" | "/v1/actions/checkout/create-session", body: string,
+  credentials: Record<string, string>, send: typeof fetch) {
+  const result = await send(new URL(path, origin), {
+    method: "POST", headers: { "Content-Type": "application/json", ...credentials },
+    body, redirect: "error", signal: AbortSignal.timeout(10_000),
+  }).catch(() => { throw new Error("Could not reach the Waffo Pancake test API."); });
+  if (!result.ok) {
+    await result.body?.cancel();
+    throw new Error(`Waffo Pancake test API returned HTTP ${result.status}.`);
+  }
+  const reply = z.object({ data: z.unknown(), errors: z.array(z.unknown()).optional() })
+    .safeParse(await result.json().catch(() => undefined));
+  if (!reply.success || reply.data.errors?.length || !reply.data.data) throw new Error("Waffo rejected the test API request.");
+  return reply.data.data;
+}
+
 export function createWaffoSandbox(config: Offer, send: typeof fetch = fetch) {
   const offer = offerSchema.parse(config);
-  async function call(path: "/v1/graphql" | "/v1/actions/checkout/create-session", payload: object) {
-    const result = await send(new URL(path, origin), {
-      method: "POST", headers: { "Content-Type": "application/json", "X-Store-Slug": offer.storeSlug, "X-Environment": "test" },
-      body: JSON.stringify(payload), redirect: "error", signal: AbortSignal.timeout(10_000),
-    }).catch(() => { throw new Error("Could not reach the Waffo Pancake test API."); });
-    if (!result.ok) {
-      await result.body?.cancel();
-      throw new Error(`Waffo Pancake test API returned HTTP ${result.status}.`);
-    }
-    const reply = z.object({ data: z.unknown(), errors: z.array(z.unknown()).optional() })
-      .safeParse(await result.json().catch(() => undefined));
-    if (!reply.success || reply.data.errors?.length || !reply.data.data) throw new Error("Waffo rejected the test API request.");
-    return reply.data.data;
-  }
+  const credentials = { "X-Store-Slug": offer.storeSlug, "X-Environment": "test" };
 
   async function checkProduct() {
-    const result = publicStore.safeParse(await call("/v1/graphql", {
+    const result = publicStore.safeParse(await callWaffo("/v1/graphql", JSON.stringify({
       query: `query SandboxProduct {
         store { id slug onetimeProducts { id status prices { currency priceInfo { amount } } } }
       }`,
-    }));
+    }), credentials, send));
     if (!result.success || result.data.store.id !== offer.storeId || result.data.store.slug !== offer.storeSlug ||
         !result.data.store.onetimeProducts.some((product) => product.id === offer.productId && product.status === "active" &&
           product.prices.some(({ currency, priceInfo }) => currency === offer.currency && usdMinor(priceInfo.amount) === offer.priceMinor))) {
@@ -57,9 +62,9 @@ export function createWaffoSandbox(config: Offer, send: typeof fetch = fetch) {
     checkProduct,
     async startCheckout() {
       await checkProduct();
-      const result = checkoutSchema.safeParse(await call("/v1/actions/checkout/create-session", {
+      const result = checkoutSchema.safeParse(await callWaffo("/v1/actions/checkout/create-session", JSON.stringify({
         productId: offer.productId, productType: "onetime", currency: offer.currency, allowPromotionCodes: false,
-      }));
+      }), credentials, send));
       if (!result.success) throw new Error("Waffo returned an unexpected test checkout.");
       const { sessionId, checkoutUrl } = result.data;
       const url = new URL(checkoutUrl);
@@ -91,6 +96,7 @@ const notification = z.object({
     currency: z.literal("USD"), amount: z.string(), chargedAmount: z.string().optional(),
     listPrice: z.object({ subtotal: z.string(), total: z.string() }).optional(),
     subtotal: z.string().optional(), total: z.string().optional(),
+    orderMerchantExternalId: z.string().max(128).nullish(),
   }),
 });
 
@@ -109,5 +115,48 @@ export function inspectWaffoTestPayment(raw: Uint8Array, signature: string, publ
       charged !== total || usdMinor(data.amount) !== charged) {
     throw new Error("Waffo payment amount does not match the expected price and total.");
   }
-  return { eventId: event.data.id, orderId: data.orderId, currency: data.currency, subtotalMinor: subtotal, chargedMinor: charged };
+  return { eventId: event.data.id, orderId: data.orderId, currency: data.currency, subtotalMinor: subtotal, chargedMinor: charged,
+    ...(data.orderMerchantExternalId && { orderReference: data.orderMerchantExternalId }) };
+}
+
+const amount = z.union([z.string(), z.number()]).transform((value) => usdMinor(String(value)));
+const orderLookup = z.object({ onetimeOrders: z.tuple([z.object({
+  id: orderId, status: z.literal("completed"), orderMerchantExternalId: orderReference, currency: z.literal("USD"),
+  priceSnapshot: z.object({ currency: z.literal("USD"), subtotal: amount, total: amount }),
+})]) });
+
+export async function reconcileWaffoTestOrder(input: {
+  config: Offer; raw: Uint8Array; signature: string; publicKey: string; providerOrderId: string; localOrderId: string;
+  merchant: { id: string; privateKey: string };
+}, send: typeof fetch = fetch) {
+  const ref = orderReference.parse(input.localOrderId);
+  const receipt = inspectWaffoTestPayment(input.raw, input.signature, input.publicKey, input.config, input.providerOrderId);
+  if (receipt.orderReference !== ref) throw new Error("The test payment does not reference the expected local order.");
+
+  const id = merchantId.parse(input.merchant.id);
+  let key;
+  try { key = createPrivateKey(input.merchant.privateKey); }
+  catch { throw new Error("A Waffo merchant Test Mode RSA private key is required."); }
+  if (key.asymmetricKeyType !== "rsa") throw new Error("A Waffo merchant Test Mode RSA private key is required.");
+
+  const path = "/v1/graphql";
+  const body = JSON.stringify({
+    query: `query SandboxOrder($storeId: String!, $ref: String!) {
+      onetimeOrders(storeId: $storeId, filter: { orderMerchantExternalId: { eq: $ref } }, limit: 2) {
+        id status orderMerchantExternalId currency priceSnapshot { currency subtotal total }
+      }
+    }`, variables: { storeId: input.config.storeId, ref },
+  });
+  const timestamp = Math.floor(Date.now() / 1000).toString();
+  const hash = createHash("sha256").update(body).digest("base64");
+  const request = ["POST", path, timestamp, hash].join("\n");
+  const response = orderLookup.safeParse(await callWaffo(path, body, {
+    "X-Merchant-Id": id, "X-Timestamp": timestamp, "X-Signature": sign("RSA-SHA256", Buffer.from(request), key).toString("base64"),
+  }, send));
+  const order = response.success ? response.data.onetimeOrders[0] : undefined;
+  if (!order || order.id !== receipt.orderId || order.orderMerchantExternalId !== ref ||
+      order.priceSnapshot.subtotal !== receipt.subtotalMinor || order.priceSnapshot.total !== receipt.chargedMinor) {
+    throw new Error("Waffo order lookup did not confirm a unique matching completed test order.");
+  }
+  return receipt;
 }

@@ -1,6 +1,6 @@
-import { generateKeyPairSync, sign } from "node:crypto";
+import { createHash, generateKeyPairSync, sign, verify } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { createWaffoSandbox, inspectWaffoTestPayment, verifyWaffoSignature } from "../packages/monetization/src/waffo-sandbox";
+import { createWaffoSandbox, inspectWaffoTestPayment, reconcileWaffoTestOrder, verifyWaffoSignature } from "../packages/monetization/src/waffo-sandbox";
 
 const offer = { storeSlug: "festival-test", storeId: "STO_Festival", productId: "PROD_Theme", currency: "USD" as const, priceMinor: 299 };
 const product = { id: offer.productId, status: "active", prices: [{ currency: "USD", priceInfo: { amount: "2.9900" } }] };
@@ -85,5 +85,50 @@ describe("Waffo test notifications", () => {
     { ...payment, data: { ...payment.data, chargedAmount: "2.00" } }])("rejects a signed but unsuitable notification", (event) => {
     const { body, header } = notification(event);
     expect(() => inspectWaffoTestPayment(body, header, key, offer, "ORD_Example")).toThrow();
+  });
+});
+
+describe("Waffo merchant test reconciliation", () => {
+  const reference = "8ea4ca82-26c5-4549-855f-dc8b4fc99418";
+  const linked = { ...payment, data: { ...payment.data, orderMerchantExternalId: reference } };
+  const merchant = { id: "MER_Test", privateKey: keys.privateKey.export({ type: "pkcs8", format: "pem" }).toString() };
+  const order = { id: "ORD_Example", status: "completed", orderMerchantExternalId: reference, currency: "USD",
+    priceSnapshot: { currency: "USD", subtotal: "2.99", total: 3.23 }, buyerEmail: "private@example.test" };
+  function reconcile(send: typeof fetch, event = linked, localOrderId = reference) {
+    const { body, header } = notification(event);
+    return reconcileWaffoTestOrder({ raw: body, signature: header, publicKey: key, config: offer,
+      localOrderId, providerOrderId: "ORD_Example", merchant }, send);
+  }
+
+  it("signs the exact read-only request and confirms the order without fetching or returning buyer details", async () => {
+    const send = fake({ onetimeOrders: [order] });
+    await expect(reconcile(send)).resolves.toEqual({
+      eventId: "PAY_Example", orderId: "ORD_Example", orderReference: reference, currency: "USD", subtotalMinor: 299, chargedMinor: 323,
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+    const [url, request] = send.mock.calls[0];
+    const headers = new Headers(request?.headers);
+    const body = request?.body as string;
+    expect(String(url)).toBe("https://api.waffo.ai/v1/graphql");
+    expect(headers.get("X-Merchant-Id")).toBe("MER_Test");
+    expect(headers.has("X-Store-Slug")).toBe(false);
+    expect(headers.has("X-Environment")).toBe(false);
+    expect(JSON.parse(body)).toMatchObject({ variables: { storeId: offer.storeId, ref: reference } });
+    expect(body).not.toMatch(/buyerEmail|mutation/);
+    const canonical = ["POST", "/v1/graphql", headers.get("X-Timestamp"), createHash("sha256").update(body).digest("base64")].join("\n");
+    expect(verify("RSA-SHA256", Buffer.from(canonical), keys.publicKey, Buffer.from(headers.get("X-Signature")!, "base64"))).toBe(true);
+  });
+
+  it("requires a signed test notification linked to this local order before remote lookup", async () => {
+    const send = fake();
+    await expect(reconcile(send, { ...linked, mode: "prod" })).rejects.toThrow(/expected completed/);
+    await expect(reconcile(send, linked, "1ea4ca82-26c5-4549-855f-dc8b4fc99418")).rejects.toThrow(/expected local order/);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it.each([[], [order, order], [{ ...order, id: "ORD_Other" }], [{ ...order, status: "pending" }],
+    [{ ...order, priceSnapshot: { ...order.priceSnapshot, total: 3.22 } }]].map((rows) => ({ rows })))
+  ("rejects stale or ambiguous lookup results %j", async ({ rows }) => {
+    await expect(reconcile(fake({ onetimeOrders: rows }))).rejects.toThrow(/unique matching/);
   });
 });
