@@ -1,9 +1,9 @@
 import type { Context } from "hono";
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
-import { calendars, calendarSlots, festivals, gifts } from "@festival/database/schema";
+import { calendars, calendarSlots, festivals, gifts, themes } from "@festival/database/schema";
 import { festivalConfig } from "@festival/festival-config";
-import { getStoredTheme, parseConfig } from "./catalog";
+import { getStoredTheme, parseConfig, storedThemePresentation } from "./catalog";
 import { ApiError, notFound, type ApiEnv } from "./http";
 import { nowSeconds, readSession } from "./security";
 
@@ -27,19 +27,29 @@ export async function getSlots(db: D1Database, calendarId: string) {
     .where(eq(calendarSlots.calendarId, calendarId)).orderBy(calendarSlots.slotNo);
 }
 
-export function publicSlot(slot: Awaited<ReturnType<typeof getSlots>>[number]) {
+type SlotSummary = Pick<Awaited<ReturnType<typeof getSlots>>[number], "id" | "slotNo" | "localDate" | "presentGiftId">;
+
+export function publicSlot(slot: SlotSummary) {
   return { id: slot.id, slotNo: slot.slotNo, localDate: slot.localDate, filled: slot.presentGiftId !== null };
 }
 
-export async function calendarInfo(db: D1Database, calendar: Awaited<ReturnType<typeof getCalendar>>) {
-  const [theme, [festival]] = await Promise.all([
-    getStoredTheme(db, calendar.siteId, calendar.themeId),
-    drizzle(db).select({ key: festivals.festivalKey, year: festivals.year }).from(festivals)
-      .where(and(eq(festivals.id, calendar.festivalId), eq(festivals.siteId, calendar.siteId))).limit(1),
-  ]);
+const calendarSummaryFields = {
+  slug: calendars.slug,
+  nickname: calendars.nickname,
+  title: calendars.title,
+  startDate: calendars.startDate,
+  endDate: calendars.endDate,
+  status: calendars.status,
+  closesAt: calendars.closesAt,
+};
+
+type CalendarSummary = Pick<Awaited<ReturnType<typeof getCalendar>>, keyof typeof calendarSummaryFields>;
+
+function calendarSummary(calendar: CalendarSummary, theme: ReturnType<typeof storedThemePresentation>,
+  festivalId: string | undefined) {
   return {
     slug: calendar.slug,
-    festivalId: festival ? `${festival.key}-${festival.year}` : undefined,
+    festivalId,
     nickname: calendar.nickname,
     title: calendar.title,
     theme,
@@ -47,6 +57,58 @@ export async function calendarInfo(db: D1Database, calendar: Awaited<ReturnType<
     status: calendar.status,
     closed: calendar.closesAt <= nowSeconds(),
   };
+}
+
+function visibleCalendar(siteId: string, slug: string) {
+  return and(eq(calendars.siteId, siteId), eq(calendars.slug, slug), ne(calendars.status, "disabled"));
+}
+
+function publicSlotsQuery(db: ReturnType<typeof drizzle>, siteId: string, slug: string) {
+  return db.select({
+    slot: { id: calendarSlots.id, slotNo: calendarSlots.slotNo, localDate: calendarSlots.localDate },
+    presentGiftId: sql<string | null>`${gifts.id}`.as("present_gift_id"),
+  }).from(calendars)
+    .leftJoin(calendarSlots, eq(calendarSlots.calendarId, calendars.id))
+    .leftJoin(gifts, eq(gifts.slotId, calendarSlots.id))
+    .where(visibleCalendar(siteId, slug)).orderBy(calendarSlots.slotNo);
+}
+
+function summarizePublicSlots(rows: Awaited<ReturnType<typeof publicSlotsQuery>>) {
+  return rows.flatMap(({ slot, presentGiftId }) => slot ? [publicSlot({ ...slot, presentGiftId })] : []);
+}
+
+export async function getPublicCalendar(db: D1Database, siteId: string, slug: string) {
+  const orm = drizzle(db);
+  const [[calendar], slots] = await orm.batch([
+    orm.select({
+      ...calendarSummaryFields,
+      themeConfig: themes.configJson,
+      festival: { key: festivals.festivalKey, year: festivals.year },
+    }).from(calendars)
+      .leftJoin(themes, and(eq(themes.id, calendars.themeId), eq(themes.siteId, calendars.siteId)))
+      .leftJoin(festivals, and(eq(festivals.id, calendars.festivalId), eq(festivals.siteId, calendars.siteId)))
+      .where(visibleCalendar(siteId, slug)).limit(1),
+    publicSlotsQuery(orm, siteId, slug),
+  ]);
+  if (!calendar) throw notFound();
+  const festivalId = calendar.festival ? `${calendar.festival.key}-${calendar.festival.year}` : undefined;
+  return { ...calendarSummary(calendar, storedThemePresentation(calendar.themeConfig), festivalId),
+    slots: summarizePublicSlots(slots) };
+}
+
+export async function getPublicCalendarSlots(db: D1Database, siteId: string, slug: string) {
+  const rows = await publicSlotsQuery(drizzle(db), siteId, slug);
+  if (rows.length === 0) throw notFound();
+  return summarizePublicSlots(rows);
+}
+
+async function calendarInfo(db: D1Database, calendar: Awaited<ReturnType<typeof getCalendar>>) {
+  const [theme, [festival]] = await Promise.all([
+    getStoredTheme(db, calendar.siteId, calendar.themeId),
+    drizzle(db).select({ key: festivals.festivalKey, year: festivals.year }).from(festivals)
+      .where(and(eq(festivals.id, calendar.festivalId), eq(festivals.siteId, calendar.siteId))).limit(1),
+  ]);
+  return calendarSummary(calendar, theme, festival ? `${festival.key}-${festival.year}` : undefined);
 }
 
 export async function sessionIsValid(db: D1Database, calendarId: string, sessionHash: string | undefined, now: number) {

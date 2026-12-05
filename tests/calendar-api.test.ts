@@ -127,6 +127,8 @@ describe("D2 calendar API on local D1", () => {
     const publicGiftResponse = await request(`/calendars/${data.slug}`);
     const { data: publicGiftData } = await publicGiftResponse.json<{ data: PublicCalendar }>();
     expect(publicGiftData.slots[0].filled).toBe(true);
+    expect(await (await request(`/calendars/${data.slug}/slots`)).json())
+      .toEqual({ data: { items: publicGiftData.slots } });
     expect(JSON.stringify(publicGiftData)).not.toMatch(/Private sender|Private message|sample-gift/);
 
     const replay = await request("/calendars", { payload: input, cookies: manageCookie, key });
@@ -136,6 +138,20 @@ describe("D2 calendar API on local D1", () => {
     const conflict = await request("/calendars", { payload: { ...input, nickname: "Someone else" }, key });
     expect((await conflict.json<ErrorResponse>()).error.code).toBe("IDEMPOTENCY_CONFLICT");
     expect(await db.prepare("SELECT count FROM daily_stats WHERE event_name='calendar_created'").first("count")).toBe(1);
+  });
+
+  it("distinguishes a calendar without slots from disabled, missing and cross-site calendars", async () => {
+    const { data: { slug } } = await create();
+    const path = `/calendars/${slug}`;
+    await db.prepare("DELETE FROM calendar_slots WHERE calendar_id = (SELECT id FROM calendars WHERE slug = ?)")
+      .bind(slug).run();
+    expect(await (await request(path)).json()).toMatchObject({ data: { slug, slots: [] } });
+    expect(await (await request(path + "/slots")).json()).toEqual({ data: { items: [] } });
+    expect((await request(path, { crossSite: true })).status).toBe(404);
+    expect((await request(path + "/slots", { crossSite: true })).status).toBe(404);
+    await db.prepare("UPDATE calendars SET status = 'disabled' WHERE slug = ?").bind(slug).run();
+    expect((await request(path)).status).toBe(404);
+    expect((await request(path + "/slots")).status).toBe(404);
   });
 
   it("validates Unicode fields, timezone, site scope and Origin", async () => {
@@ -309,6 +325,29 @@ describe("D2 commercial policy and local operations", () => {
       action: "update", actor: "operator", testPaid: false,
       input: { enabled: true, publisherId: "ca-pub-123", slots: ["1"], routeAllowlist: ["/manage/sample"] },
     })).rejects.toThrow("Private and operational routes");
+  });
+
+  it("keeps the site mode and the selected festival feature policy distinct in the combined catalog", async () => {
+    const target = { kind: "feature", siteId, festivalId: "site-a-festival", featureKey: "gift.star" } as const;
+    const update = { target, action: "update", expectedVersion: 0, actor: "catalog-fixture", testPaid: false } as const;
+    const change = await updateCommercialConfig(db, { ...update,
+      input: { enabled: false, accessMode: "free", priceMinor: 0, currency: "USD", productKey: null },
+    });
+    try {
+      const config = await request("/site/config");
+      expect(config.status).toBe(200);
+      expect(await config.json()).toMatchObject({ data: { monetizationMode: "ADS_ONLY",
+        features: expect.arrayContaining([expect.objectContaining({ key: "gift.star", allowed: false })]),
+      } });
+      const other = await request("/site/config", { crossSite: true });
+      expect(await other.json()).toMatchObject({ data: {
+        features: expect.arrayContaining([expect.objectContaining({ key: "gift.star", allowed: true })]),
+      } });
+    } finally {
+      await updateCommercialConfig(db, {
+        ...update, action: "rollback", expectedVersion: change.version, auditId: change.auditId,
+      });
+    }
   });
 
   it("rejects using a festival from another site as a policy scope", async () => {

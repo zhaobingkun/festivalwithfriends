@@ -2,7 +2,10 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { calendarSchedule, normalizeTimezone } from "@festival/calendar-engine";
 import { configKey } from "@festival/festival-config";
-import { calendarInfo, getCalendar, getSlots, ownerCalendarInfo, publicSlot, requireOwner, sessionIsValid, findStoredFestival } from "../calendar-store";
+import {
+  findStoredFestival, getCalendar, getPublicCalendar, getPublicCalendarSlots, getSlots, ownerCalendarInfo,
+  publicSlot, requireOwner, sessionIsValid,
+} from "../calendar-store";
 import { getCatalog } from "../catalog";
 import { ApiError, invalidInput, notFound, readJson, type ApiEnv } from "../http";
 import { getMonetization } from "../monetization";
@@ -144,16 +147,13 @@ calendarRoutes.post("/calendars", async (context) => {
 });
 
 calendarRoutes.get("/calendars/:slug", async (context) => {
-  const db = context.env.DB;
-  const calendar = await getCalendar(db, context.get("site").id, context.req.param("slug"));
-  const [info, slots] = await Promise.all([calendarInfo(db, calendar), getSlots(db, calendar.id)]);
-  return context.json({ data: { ...info, slots: slots.map(publicSlot) } });
+  const data = await getPublicCalendar(context.env.DB, context.get("site").id, context.req.param("slug"));
+  return context.json({ data });
 });
 
 calendarRoutes.get("/calendars/:slug/slots", async (context) => {
-  const db = context.env.DB;
-  const calendar = await getCalendar(db, context.get("site").id, context.req.param("slug"));
-  return context.json({ data: { items: (await getSlots(db, calendar.id)).map(publicSlot) } });
+  const items = await getPublicCalendarSlots(context.env.DB, context.get("site").id, context.req.param("slug"));
+  return context.json({ data: { items } });
 });
 
 calendarRoutes.get("/calendars/:slug/poster", async (context) => {

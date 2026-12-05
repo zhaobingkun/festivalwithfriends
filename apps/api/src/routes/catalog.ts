@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { getCatalog } from "../catalog";
 import { notFound, type ApiEnv } from "../http";
-import { getMonetization } from "../monetization";
+import { getCatalogMonetization, getMonetization } from "../monetization";
 
 import { publicVerification } from "../turnstile";
 
@@ -33,12 +33,9 @@ catalogRoutes.get("/themes", async (context) => {
 
 catalogRoutes.get("/site/config", async (context) => {
   const site = context.get("site");
-  const [catalog, commercial] = await Promise.all([
-    getCatalog(context.env.DB, site.id, site.siteKey),
-    getMonetization(context.env, site.id),
-  ]);
+  const catalog = await getCatalog(context.env.DB, site.id, site.siteKey);
   const primary = catalog.festivals[0];
-  const primaryCommercial = primary ? await getMonetization(context.env, site.id, primary.row.id) : undefined;
+  const commercial = await getCatalogMonetization(context.env, site.id, primary?.row.id);
   const festivals = catalog.festivals.map((festival) => festival.public);
   return context.json({ data: {
     name: site.name,
@@ -46,9 +43,9 @@ catalogRoutes.get("/site/config", async (context) => {
     festivals,
     themes: catalog.themes.map((theme) => theme.public),
     limits: festivals[0]?.limits ?? null,
-    monetizationMode: commercial.mode,
-    features: primary && primaryCommercial ? featureItems(primary, primaryCommercial) : [],
-    adsConfig: commercial.adsConfig,
+    monetizationMode: commercial.site.mode,
+    features: primary && commercial.primary ? featureItems(primary, commercial.primary) : [],
+    adsConfig: commercial.site.adsConfig,
     verification: publicVerification(context.env),
   } });
 });

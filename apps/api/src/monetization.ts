@@ -6,11 +6,11 @@ import {
 } from "@festival/monetization";
 import type { ApiBindings } from "./http";
 
-export async function getMonetization(env: ApiBindings, siteId: string, festivalId?: string) {
+async function readMonetization(env: ApiBindings, siteId: string, festivalId?: string) {
   const orm = drizzle(env.DB);
-  const scope = festivalId ? `festival:${festivalId}` : "site";
-  const scopes = festivalId ? ["site", scope] : ["site"];
-  const [modes, features, [ads]] = await Promise.all([
+  const festivalScope = festivalId ? `festival:${festivalId}` : undefined;
+  const scopes = festivalScope ? ["site", festivalScope] : ["site"];
+  const [modes, features, [ads]] = await orm.batch([
     orm.select().from(monetizationConfigs).where(and(
       eq(monetizationConfigs.siteId, siteId), inArray(monetizationConfigs.scopeKey, scopes),
     )),
@@ -19,8 +19,13 @@ export async function getMonetization(env: ApiBindings, siteId: string, festival
     )),
     orm.select().from(adConfigs).where(eq(adConfigs.siteId, siteId)),
   ]);
+  return { modes, features, ads, festivalScope };
+}
+
+function resolvePolicy(env: ApiBindings, { modes, features, ads }: Awaited<ReturnType<typeof readMonetization>>,
+  festivalScope?: string) {
   const site = modes.find((row) => row.scopeKey === "site");
-  const festival = modes.find((row) => row.scopeKey !== "site");
+  const festival = modes.find((row) => row.scopeKey === festivalScope);
   const siteParsed = monetizationMode.safeParse(site?.active ? site.mode : undefined);
   const festivalParsed = monetizationMode.safeParse(festival?.active ? festival.mode : undefined);
   const invalidMode = !siteParsed.success || (festival?.active && !festivalParsed.success);
@@ -59,7 +64,7 @@ export async function getMonetization(env: ApiBindings, siteId: string, festival
     adsPolicy,
     checkFeature(featureKey: string) {
       const base = features.find((row) => row.active && row.scopeKey === "site" && row.featureKey === featureKey);
-      const override = features.find((row) => row.active && row.scopeKey !== "site" && row.featureKey === featureKey);
+      const override = features.find((row) => row.active && row.scopeKey === festivalScope && row.featureKey === featureKey);
       const configured = override ?? base;
       const parsed = configured ? featurePolicySchema.safeParse(configured) : undefined;
       if (parsed && !parsed.success) console.warn("Invalid feature policy; using free pricing.");
@@ -70,5 +75,18 @@ export async function getMonetization(env: ApiBindings, siteId: string, festival
         configVersion: `${version}.${base?.version ?? 0}.${override?.version ?? 0}`,
       });
     },
+  };
+}
+
+export async function getMonetization(env: ApiBindings, siteId: string, festivalId?: string) {
+  const rows = await readMonetization(env, siteId, festivalId);
+  return resolvePolicy(env, rows, rows.festivalScope);
+}
+
+export async function getCatalogMonetization(env: ApiBindings, siteId: string, primaryFestivalId?: string) {
+  const rows = await readMonetization(env, siteId, primaryFestivalId);
+  return {
+    site: resolvePolicy(env, rows),
+    primary: rows.festivalScope ? resolvePolicy(env, rows, rows.festivalScope) : undefined,
   };
 }

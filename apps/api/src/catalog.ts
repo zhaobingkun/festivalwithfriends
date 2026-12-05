@@ -15,7 +15,7 @@ export function parseConfig<T extends z.ZodType>(value: string, schema: T): z.ou
 
 export async function getCatalog(db: D1Database, siteId: string, siteKey: string) {
   const orm = drizzle(db);
-  const [festivalRows, themeRows] = await Promise.all([
+  const [festivalRows, themeRows] = await orm.batch([
     orm.select().from(festivals).where(eq(festivals.siteId, siteId))
       .orderBy(festivals.festivalKey, desc(festivals.year), desc(festivals.version)),
     orm.select().from(themes).where(eq(themes.siteId, siteId)).orderBy(themes.themeKey),
@@ -67,9 +67,12 @@ export async function getCatalog(db: D1Database, siteId: string, siteKey: string
 }
 
 export async function getStoredTheme(db: D1Database, siteId: string, themeId: string) {
-  const [row] = await drizzle(db).select().from(themes)
+  const [row] = await drizzle(db).select({ configJson: themes.configJson }).from(themes)
     .where(and(eq(themes.siteId, siteId), eq(themes.id, themeId))).limit(1);
-  if (!row) return undefined;
-  const config = parseConfig(row.configJson, themeConfig);
+  return storedThemePresentation(row?.configJson);
+}
+
+export function storedThemePresentation(configJson: string | null | undefined) {
+  const config = configJson ? parseConfig(configJson, themeConfig) : undefined;
   return config && { id: config.themeKey, name: config.name, description: config.description, colors: config.colors };
 }
