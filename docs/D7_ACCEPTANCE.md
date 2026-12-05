@@ -180,6 +180,32 @@ lint、类型检查、构建、Vitest 46 项、Playwright 20 项和 Wrangler 打
 
 北京时间 11:02:56–11:08:11 的 Cloudflare 指标窗口内，Web 记录 3,501 次成功调用，API 记录 950 次成功和 2,044 次 `clientDisconnected` 调用，两套 Worker 的运行错误计数均为 0。测试客户侧的 3,000 次请求均收到预期响应。需按内外请求分别核对服务绑定的调用和响应生命周期。 [Cloudflare Worker 调用状态定义](https://developers.cloudflare.com/workers/observability/metrics-and-analytics/)
 
+### 2026-12-05 站点配置与压测连接数对照
+
+沿用优化后的 staging 版本和本机代理。SJC 边缘的串行请求中，站点配置正常返回 5,035 字节，耗时 303–439 ms，健康检查正常返回 31 字节，耗时 216–429 ms。现有响应未提供 `Server-Timing`。隔离 D1 最近 24 小时高频查询的诊断结果中，站点校验、节日、主题和商业配置的平均 SQL 执行时间均低于 0.3 ms。该指标只覆盖 SQL 执行，不能用于估算 Worker 到 D1 的完整往返。 [Cloudflare D1 诊断指标](https://developers.cloudflare.com/d1/observability/metrics-analytics/)
+
+对每条路由各做两轮单连接和两轮五连接探测，每轮 50 次同时发起，五连接时每条承载 10 次。400 次均返回 200，边缘位置均为 SJC。
+
+| 路径 | 单连接 p95 | 五连接 p95 |
+| --- | ---: | ---: |
+| 健康检查 | 294–610 ms | 407–412 ms |
+| 站点配置 | 1,726–2,147 ms | 817–879 ms |
+
+压测工具增加 `pnpm load:staging --connections 5`。每个虚拟访客在整个测试中复用分配到的连接。默认仍为单连接，便于复现历史结果。两种模式使用相同的业务比例、每轮请求节奏、完整响应体读取、合成数据和验收门槛。
+
+完整复测沿用 staging API `b2a8893b-9455-4c20-a537-8e9659317428` 和同一 Web Worker。北京时间 13:33:50 左右开始，实际用时 300.4 秒。50 个虚拟访客、最高同时在途 50 次，共 3,011 次请求，非预期错误和传输失败均为 0。核心 API 汇总 p95 为 **703 ms**，达到一期低于 800 ms 的目标。提前拆礼的 5 次请求按预期返回 403。本次合成日历已清理。
+
+| 端到端 p95 | 优化版，单连接 | 同一版本，五连接 |
+| --- | ---: | ---: |
+| 日历格 | 876 ms | 596 ms |
+| 日历详情 | 985 ms | 607 ms |
+| 站点配置 | 1,751 ms | 847 ms |
+| 公开日历 HTML | 1,760 ms | 900 ms |
+| 核心 API 汇总 | 1,468 ms | **703 ms** |
+| 全量 | 1,583 ms | 735 ms |
+
+Cloudflare Workers Analytics 对应窗口（北京时间 13:33:45–13:38:54）的 Web 和 API 运行错误均为 0。Web 记录 3,549 次成功调用；API 记录 1,147 次成功调用、1,877 次 `clientDisconnected`，外部负载没有传输失败。Web/API 的运行时 wall time p95 约为 349/335 ms，此前单连接窗口约为 319/320 ms。这些是按 Worker 聚合的运行时间。相同版本、相同代理下的对照显示连接分配显著影响客户端时延。验收结论适用于本次测试网络和核心 API 汇总口径。站点配置单项仍为 847 ms，生产地域访问时延和真实用户 INP 留待实测。 [Cloudflare Worker 指标](https://developers.cloudflare.com/workers/observability/metrics-and-analytics/)
+
 ### 2026-12-04 实际资源与验收状态
 
 负责人已授权 staging。Wrangler 在已登录账号下证实同名资源不存在，随后创建独立资源。两套实际绑定配置保存在本机忽略目录 `.wrangler/staging/`，仓库中的配置样板继续保留占位值。

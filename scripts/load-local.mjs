@@ -4,7 +4,11 @@ import { parseArgs } from "node:util";
 import { startLocalWorker } from "../tests/helpers/local-worker.mjs";
 import { stagingClient } from "./staging-client.mjs";
 
-const { values } = parseArgs({ options: { seconds: { type: "string", default: "300" }, staging: { type: "boolean" } } });
+const { values } = parseArgs({ options: {
+  seconds: { type: "string", default: "300" },
+  staging: { type: "boolean" },
+  connections: { type: "string" },
+} });
 const seconds = Number(values.seconds);
 if (!Number.isSafeInteger(seconds) || seconds < 10 || seconds > 300) {
   throw new Error("Run with --seconds between 10 and 300.");
@@ -12,9 +16,13 @@ if (!Number.isSafeInteger(seconds) || seconds < 10 || seconds > 300) {
 
 const visitors = 50;
 const pace = 5000;
-const staging = values.staging ? await stagingClient({ multiplex: true }) : undefined;
-const fixture = staging ? undefined : await startLocalWorker();
-const origin = staging?.origin ?? fixture.origin;
+const connections = Number(values.connections ?? 1);
+if (values.connections !== undefined && (!values.staging || !Number.isSafeInteger(connections) ||
+    connections < 1 || connections > visitors)) {
+  throw new Error(`Use --connections with --staging and a count between 1 and ${visitors}.`);
+}
+const staging = [];
+const fixture = values.staging ? undefined : await startLocalWorker();
 let stopped = false;
 function stop() {
   stopped = true;
@@ -23,8 +31,9 @@ function stop() {
 process.on("SIGINT", stop);
 process.on("SIGTERM", stop);
 
-async function request(path, payload, cookie) {
-  if (staging) return staging.request(path, { payload, cookie });
+async function request(path, payload, cookie, visitor = 0) {
+  if (values.staging) return staging[visitor % staging.length].request(path, { payload, cookie });
+  const { origin } = fixture;
   return fetch(origin + path, {
     method: payload ? "POST" : "GET",
     headers: { ...(payload && { origin, "content-type": "application/json" }), ...(cookie && { cookie }) },
@@ -42,8 +51,9 @@ function endpointCookie(response, prefix) {
 
 let remoteCleanup;
 try {
-  if (staging) {
-    const denied = await staging.request("/api/v1/_health", { authenticate: false });
+  if (values.staging) {
+    for (let i = 0; i < connections; i++) staging.push(await stagingClient({ multiplex: true }));
+    const denied = await staging[0].request("/api/v1/_health", { authenticate: false });
     assert.equal(denied.status, 401, "The staging endpoint must require authentication.");
     await denied.arrayBuffer();
   }
@@ -55,7 +65,7 @@ try {
   const ownerCookie = endpointCookie(created, "__Host-ff_manage_");
   const { data: { slug } } = await created.json();
   const apiPath = `/api/v1/calendars/${slug}`;
-  if (staging) remoteCleanup = () => staging.request(apiPath, { method: "DELETE", cookie: ownerCookie });
+  if (values.staging) remoteCleanup = () => staging[0].request(apiPath, { method: "DELETE", cookie: ownerCookie });
   const webPath = `/c/${slug}`;
   const publicCalendar = await request(apiPath);
   const { data: { slots } } = await publicCalendar.json();
@@ -80,16 +90,17 @@ try {
   ];
   const start = performance.now();
   const deadline = start + seconds * 1000;
-  const environment = staging ? "Cloudflare staging via multiplexed HTTP/2" : "local workerd and D1 on loopback";
+  const environment = values.staging ? "Cloudflare staging via multiplexed HTTP/2" : "local workerd and D1 on loopback";
   console.log(`Measuring ${visitors} virtual visitors for ${seconds} seconds on ${environment}.`);
+  if (values.staging) console.log(`Using ${connections} HTTP/2 connections.`);
 
-  async function measure(name, target, expected, payload, cookie) {
+  async function measure(visitor, name, target, expected, payload, cookie) {
     const started = performance.now();
     peak = Math.max(peak, ++inFlight);
     let status = 0;
     let transportFailure;
     try {
-      const response = await request(target, payload, cookie);
+      const response = await request(target, payload, cookie, visitor);
       await response.arrayBuffer();
       status = response.status;
     } catch (error) {
@@ -104,15 +115,15 @@ try {
   async function visit(id) {
     for (let wave = 0; !stopped && performance.now() < deadline; wave++) {
       if (wave === 0 && id < slots.length) {
-        await measure("sendGift", apiPath + "/gifts", 201, {
+        await measure(id, "sendGift", apiPath + "/gifts", 201, {
           slotId: slots[id].id, anonymous: true, message: "Synthetic rehearsal wish", giftType: "gift-box",
         }, guestCookies[id]);
       } else if (wave === 1 && id < 5) {
         const eligible = ownerSlots[id].unlockAt * 1000 <= Date.now();
-        await measure(eligible ? "openGift" : "lockedGift", `${apiPath}/slots/${slots[id].id}/open`, eligible ? 200 : 403, {}, ownerCookie);
+        await measure(id, eligible ? "openGift" : "lockedGift", `${apiPath}/slots/${slots[id].id}/open`, eligible ? 200 : 403, {}, ownerCookie);
       } else {
         const [name, target] = reads[(id + wave) % reads.length];
-        await measure(name, target, 200);
+        await measure(id, name, target, 200);
       }
       const next = Math.min(start + (wave + 1) * pace, deadline);
       if (next > performance.now()) await wait(next - performance.now());
@@ -139,6 +150,7 @@ try {
   const core = summarize([...samples].filter(([name]) => name !== "sharedHtml").flatMap(([, rows]) => rows));
   const report = {
     environment,
+    ...(values.staging && { connections }),
     plannedSeconds: seconds, elapsedSeconds: Number(((performance.now() - start) / 1000).toFixed(1)),
     visitors, peakInFlight: peak, all, core,
     endpoints: Object.fromEntries([...samples].map(([name, rows]) => [name, summarize(rows)])),
@@ -155,7 +167,7 @@ try {
       await response.arrayBuffer();
     }
   } finally {
-    staging?.close();
+    for (const client of staging) client.close();
     await fixture?.close();
   }
 }
