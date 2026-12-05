@@ -8,6 +8,7 @@ export type ApiBindings = {
   APP_ENV: string;
   RATE_LIMIT_HMAC_KEY?: string;
   ALLOW_TEST_PAYMENTS?: boolean;
+  LOCAL_PAYMENT_WEBHOOK_SECRET?: string;
   ADS_APPROVED?: boolean;
   ADS_CMP_READY?: boolean;
   GA4_APPROVED?: boolean;

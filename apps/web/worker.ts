@@ -2,12 +2,13 @@
 import nextWorker from "./.open-next/worker.js";
 import devSites from "../../configs/sites/development.json";
 import { protectedHeaders } from "../../packages/shared/src/response-security";
-import { acceptsWrite, isApiPath, resolveSite, type SiteHosts, type TrustedSite } from "../../packages/shared/src/routing";
+import { acceptsWrite, isApiPath, isLocalPaymentWebhook, resolveSite, type SiteHosts, type TrustedSite } from "../../packages/shared/src/routing";
 import { opaqueToken, validVisitor, visitorCookie, visitorCookieLifetime } from "../../packages/shared/src/visitor";
 import { allowsNativePost, documentPolicy, newNonce } from "./response-security";
 
 type WebEnv = {
   APP_ENV: string;
+  LOCAL_PAYMENT_DEMO?: boolean;
   SITE_HOSTS?: SiteHosts;
   API: { route(request: Request, trustedSite: TrustedSite): Promise<Response> };
 };
@@ -32,7 +33,8 @@ export default {
       return new Response("Not Found", { status: 404, headers: protectedHeaders });
     }
 
-    if (!acceptsWrite(request, url)) {
+    const paymentDemo = env.APP_ENV === "development" && env.LOCAL_PAYMENT_DEMO === true;
+    if (!(paymentDemo && isLocalPaymentWebhook(request, env.APP_ENV)) && !acceptsWrite(request, url)) {
       return rejected(403, "FORBIDDEN", "This request must originate from the current site.");
     }
     if (isApiPath(url.pathname)) {
@@ -73,7 +75,8 @@ export default {
       responseHeaders.set("Cross-Origin-Resource-Policy", "same-origin");
       responseHeaders.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
       responseHeaders.set("Permissions-Policy", "camera=(), geolocation=(), microphone=(), web-share=(self)");
-      responseHeaders.set("Referrer-Policy", allowsNativePost(url.pathname) ? "same-origin" : "no-referrer");
+      const nativeSubmission = allowsNativePost(url.pathname) || (paymentDemo && /^\/manage\/[^/]+$/.test(url.pathname));
+      responseHeaders.set("Referrer-Policy", nativeSubmission ? "same-origin" : "no-referrer");
       if (privatePage || !production || result.status >= 400) responseHeaders.set("X-Robots-Tag", "noindex");
     }
     // Establish the visitor ID before a guest can submit from multiple gift tabs.

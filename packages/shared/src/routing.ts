@@ -12,6 +12,11 @@ export function isApiPath(pathname: string) {
   return pathname === "/api/v1" || pathname.startsWith("/api/v1/");
 }
 
+export function isLocalPaymentWebhook(request: Request, environment: string) {
+  return environment === "development" && request.method === "POST" &&
+    new URL(request.url).pathname === "/api/v1/payments/webhook";
+}
+
 export function acceptsWrite(request: Request, url = new URL(request.url)) {
   if (["GET", "HEAD", "OPTIONS"].includes(request.method)) return true;
   const site = request.headers.get("Sec-Fetch-Site");

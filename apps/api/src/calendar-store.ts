@@ -1,11 +1,14 @@
 import type { Context } from "hono";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
+import { z } from "zod";
 import { calendars, calendarSlots, festivals, gifts, themes } from "@festival/database/schema";
 import { festivalConfig } from "@festival/festival-config";
 import { getStoredTheme, parseConfig, storedThemePresentation } from "./catalog";
 import { ApiError, notFound, type ApiEnv } from "./http";
 import { nowSeconds, readSession } from "./security";
+
+export const slugSchema = z.string().regex(/^[a-zA-Z0-9_-]{22}$/);
 
 export async function getCalendar(db: D1Database, siteId: string, slug: string) {
   const [calendar] = await drizzle(db).select().from(calendars)

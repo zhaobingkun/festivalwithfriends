@@ -58,22 +58,29 @@ function resolvePolicy(env: ApiBindings, { modes, features, ads }: Awaited<Retur
   }
 
   const version = `${site?.version ?? 0}.${festival?.version ?? 0}`;
-  return {
-    ...mode,
-    adsConfig: { enabled: Boolean(adsPolicy && env.ADS_CMP_READY === true) },
-    adsPolicy,
-    checkFeature(featureKey: string) {
-      const base = features.find((row) => row.active && row.scopeKey === "site" && row.featureKey === featureKey);
-      const override = features.find((row) => row.active && row.scopeKey === festivalScope && row.featureKey === featureKey);
-      const configured = override ?? base;
-      const parsed = configured ? featurePolicySchema.safeParse(configured) : undefined;
-      if (parsed && !parsed.success) console.warn("Invalid feature policy; using free pricing.");
-      return checkFeatureAccess({
+  function quoteFeature(featureKey: string) {
+    const base = features.find((row) => row.active && row.scopeKey === "site" && row.featureKey === featureKey);
+    const override = features.find((row) => row.active && row.scopeKey === festivalScope && row.featureKey === featureKey);
+    const configured = override ?? base;
+    const parsed = configured ? featurePolicySchema.safeParse(configured) : undefined;
+    if (parsed && !parsed.success) console.warn("Invalid feature policy; using free pricing.");
+    return {
+      productKey: parsed?.data?.productKey,
+      access: checkFeatureAccess({
         available: base?.enabled !== false && override?.enabled !== false,
         policy: parsed?.data,
         paymentsEligible: mode.paymentsEligible,
         configVersion: `${version}.${base?.version ?? 0}.${override?.version ?? 0}`,
-      });
+      }),
+    };
+  }
+  return {
+    ...mode,
+    adsConfig: { enabled: Boolean(adsPolicy && env.ADS_CMP_READY === true) },
+    adsPolicy,
+    quoteFeature,
+    checkFeature(featureKey: string) {
+      return quoteFeature(featureKey).access;
     },
   };
 }

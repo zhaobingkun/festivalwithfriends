@@ -29,6 +29,13 @@
       "when": 1796336757083,
       "tag": "0003_gift_activity",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796452215716,
+      "tag": "0004_local_payment_orders",
+      "breakpoints": true
     }
   ]
 }

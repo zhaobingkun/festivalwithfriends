@@ -4,10 +4,12 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { getPlatformProxy } from "wrangler";
 import festival from "../../configs/festivals/new-year-2027.json" with { type: "json" };
+import { demoPayment, seedPaymentFixture } from "./payment-fixture.ts";
 
 const port = process.argv[2] ?? "8789";
 const publicationFixture = process.argv[3] === "--mock-vendors";
 const challengeFixture = process.argv[3] === "--mock-challenge";
+const paymentFixture = process.argv[3] === "--mock-payments";
 const launchHostname = process.argv[3] === "--launch" ? process.argv[4] : undefined;
 const directory = await mkdtemp(join(tmpdir(), "festival-e2e-"));
 const state = join(directory, "state");
@@ -48,6 +50,10 @@ try {
         config_json = json_set(config_json, '$.startDate', ?1, '$.endDate', ?2)
         WHERE site_id = ?3 AND festival_key = ?4 AND year = ?5 AND version = ?6
       `).bind(start, end, festival.siteKey, festival.festivalKey, festival.year, festival.version).run();
+      if (paymentFixture) {
+        await seedPaymentFixture(platform.env.DB, festival.siteKey,
+          `${festival.siteKey}/${festival.festivalKey}/${festival.year}/${festival.version}`);
+      }
       if (publicationFixture) {
         await platform.env.DB.batch([
           platform.env.DB.prepare("UPDATE ad_configs SET enabled = 1, publisher_id = ?, slots_json = ?, route_allowlist_json = ? WHERE site_id = ?")
@@ -67,7 +73,7 @@ try {
 
   let webConfig = "apps/web/wrangler.jsonc";
   let apiConfig = "apps/api/wrangler.jsonc";
-  if (publicationFixture || challengeFixture || launchHostname) {
+  if (publicationFixture || challengeFixture || paymentFixture || launchHostname) {
     const web = JSON.parse(await readFile(webConfig, "utf8"));
     const api = JSON.parse(await readFile(apiConfig, "utf8"));
     web.main = resolve("apps/web", web.main);
@@ -81,6 +87,10 @@ try {
     if (challengeFixture) Object.assign(api.vars, {
       TURNSTILE_ENABLED: true, TURNSTILE_SITE_KEY: "synthetic-challenge-site-key", TURNSTILE_SECRET_KEY: "synthetic-challenge-secret",
     });
+    if (paymentFixture) {
+      web.vars.LOCAL_PAYMENT_DEMO = true;
+      Object.assign(api.vars, { ALLOW_TEST_PAYMENTS: true, LOCAL_PAYMENT_WEBHOOK_SECRET: demoPayment.secret });
+    }
     if (launchHostname) {
       web.vars = { APP_ENV: "staging", SITE_HOSTS: { [launchHostname]: festival.siteKey } };
       api.vars.APP_ENV = "staging";
@@ -90,7 +100,7 @@ try {
     await Promise.all([writeFile(webConfig, JSON.stringify(web)), writeFile(apiConfig, JSON.stringify(api))]);
   }
   worker = spawn(process.execPath, [wrangler, "dev", "--local", "-c", webConfig,
-    "-c", apiConfig, "--persist-to", state, "--port", port], { stdio: "inherit" });
+    "-c", apiConfig, "--persist-to", state, "--port", port, ...(paymentFixture ? ["--ip", "127.0.0.1"] : [])], { stdio: "inherit" });
   process.exitCode = await new Promise((done, fail) => {
     worker.once("error", fail);
     worker.once("exit", (code) => done(code ?? 0));

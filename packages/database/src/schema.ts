@@ -211,6 +211,70 @@ export const adConfigs = sqliteTable("ad_configs", {
   check("ad_configs_version", sql`${table.version} > 0`),
 ]);
 
+export const products = sqliteTable("products", {
+  id: text().notNull().primaryKey(),
+  siteId: text("site_id").notNull(),
+  festivalId: text("festival_id").notNull(),
+  featureKey: text("feature_key").notNull(),
+  productKey: text("product_key").notNull(),
+  priceMinor: integer("price_minor").notNull(),
+  currency: text().notNull(),
+  active: integer({ mode: "boolean" }).notNull().default(true),
+}, (table) => [
+  foreignKey({ columns: [table.siteId, table.festivalId], foreignColumns: [festivals.siteId, festivals.id] }),
+  unique("products_site_id").on(table.siteId, table.id),
+  unique("products_price_version").on(table.siteId, table.festivalId, table.featureKey,
+    table.productKey, table.priceMinor, table.currency),
+  check("products_positive_price", sql`${table.priceMinor} > 0`),
+]);
+
+export const orders = sqliteTable("orders", {
+  id: text().notNull().primaryKey(),
+  siteId: text("site_id").notNull(),
+  // The receipt keeps the calendar identity after the calendar is deleted.
+  calendarId: text("calendar_id").notNull(),
+  featureKey: text("feature_key").notNull(),
+  productId: text("product_id").notNull(),
+  priceMinor: integer("price_minor").notNull(),
+  currency: text().notNull(),
+  configVersion: text("config_version").notNull(),
+  keyHash: text("key_hash").notNull(),
+  status: text({ enum: ["pending", "paid", "cancelled", "refunded", "disputed"] }).notNull(),
+  createdAt: integer("created_at").notNull(),
+}, (table) => [
+  foreignKey({ columns: [table.siteId, table.productId], foreignColumns: [products.siteId, products.id] }),
+  unique("orders_site_id").on(table.siteId, table.id),
+  unique("orders_request_key").on(table.siteId, table.calendarId, table.keyHash),
+  uniqueIndex("orders_current_feature").on(table.siteId, table.calendarId, table.featureKey)
+    .where(sql`${table.status} IN ('pending', 'paid')`),
+  check("orders_status", sql`${table.status} IN ('pending', 'paid', 'cancelled', 'refunded', 'disputed')`),
+  check("orders_positive_price", sql`${table.priceMinor} > 0`),
+]);
+
+export const paymentEvents = sqliteTable("payment_events", {
+  siteId: text("site_id").notNull(),
+  eventId: text("event_id").notNull(),
+  orderId: text("order_id").notNull(),
+  attemptId: text("attempt_id").notNull(),
+  status: text({ enum: ["paid", "cancelled", "refunded", "disputed"] }).notNull(),
+  receivedAt: integer("received_at").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.siteId, table.eventId] }),
+  foreignKey({ columns: [table.siteId, table.orderId], foreignColumns: [orders.siteId, orders.id] }),
+  index("payment_events_order").on(table.siteId, table.orderId),
+  check("payment_events_status", sql`${table.status} IN ('paid', 'cancelled', 'refunded', 'disputed')`),
+]);
+
+export const entitlements = sqliteTable("entitlements", {
+  siteId: text("site_id").notNull(),
+  orderId: text("order_id").notNull(),
+  grantedAt: integer("granted_at").notNull(),
+  revokedAt: integer("revoked_at"),
+}, (table) => [
+  primaryKey({ columns: [table.siteId, table.orderId] }),
+  foreignKey({ columns: [table.siteId, table.orderId], foreignColumns: [orders.siteId, orders.id] }),
+]);
+
 export const auditLogs = sqliteTable("audit_logs", {
   id: text().notNull().primaryKey(),
   siteId: text("site_id").notNull().references(() => sites.id),

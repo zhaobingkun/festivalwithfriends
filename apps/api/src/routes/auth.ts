@@ -1,10 +1,9 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { getCalendar } from "../calendar-store";
+import { getCalendar, slugSchema } from "../calendar-store";
 import { ApiError, readJson, type ApiEnv } from "../http";
 import { enforceLimit, hash, nowSeconds, opaqueToken, readSession, sessionLifetime, writeSession, recoveryUrl, calendarUrls } from "../security";
 
-const slugSchema = z.string().regex(/^[a-zA-Z0-9_-]{22}$/);
 const recoverSchema = z.strictObject({ slug: slugSchema, token: z.string().regex(/^[a-zA-Z0-9_-]{43}$/) });
 
 export const authRoutes = new Hono<ApiEnv>();

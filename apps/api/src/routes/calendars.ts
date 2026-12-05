@@ -8,6 +8,7 @@ import {
 } from "../calendar-store";
 import { getCatalog } from "../catalog";
 import { ApiError, invalidInput, notFound, readJson, type ApiEnv } from "../http";
+import { findProducts, localOrderHistory, purchasedFeatures } from "../local-payments";
 import { getMonetization } from "../monetization";
 import { calendarUrls, recoveryUrl, enforceLimit, ensureVisitor, hash, nowSeconds, opaqueToken, readSession, sessionLifetime, writeSession } from "../security";
 
@@ -175,17 +176,32 @@ calendarRoutes.get("/calendars/:slug/poster", async (context) => {
 calendarRoutes.get("/manage/:slug", async (context) => {
   const db = context.env.DB;
   const { calendar } = await requireOwner(context, context.req.param("slug"));
-  const [info, slots, config, catalog, commercial] = await Promise.all([
+  const [info, slots, config, catalog, commercial, purchased, products, testOrders] = await Promise.all([
     ownerCalendarInfo(db, calendar), getSlots(db, calendar.id), findStoredFestival(db, calendar),
     getCatalog(db, calendar.siteId, context.get("site").siteKey),
     getMonetization(context.env, calendar.siteId, calendar.festivalId),
+    purchasedFeatures(context.env, calendar), findProducts(context.env, calendar), localOrderHistory(context.env, calendar),
   ]);
-  const themes = catalog.themes.filter(({ row, public: theme }) => row.id === calendar.themeId ||
-    (config?.themeKeys.includes(theme.id) && commercial.checkFeature(`theme.${theme.id}`).allowed));
+  const themes: (typeof catalog.themes)[number]["public"][] = [];
+  const testOffers: { theme: string; name: string; priceMinor: number; currency: string }[] = [];
+  for (const { row, public: theme } of catalog.themes) {
+    if (row.id === calendar.themeId) themes.push(theme);
+    else if (config?.themeKeys.includes(theme.id)) {
+      const featureKey = `theme.${theme.id}`;
+      const { access, productKey } = commercial.quoteFeature(featureKey);
+      if (access.allowed || (access.reason === "PAYMENT_DISABLED" && purchased.has(featureKey))) themes.push(theme);
+      else if (access.reason === "PAYMENT_DISABLED" && !testOrders?.some((order) => order.featureKey === featureKey && order.status === "pending")) {
+        const offer = products.find((item) => item.featureKey === featureKey && item.productKey === productKey &&
+          item.priceMinor === access.effectivePrice.amountMinor && item.currency === access.effectivePrice.currency);
+        if (offer) testOffers.push({ theme: theme.id, name: theme.name, priceMinor: offer.priceMinor, currency: offer.currency });
+      }
+    }
+  }
   const now = nowSeconds();
   return context.json({ data: {
     calendar: info,
-    themes: themes.map((theme) => theme.public),
+    themes,
+    ...(testOrders && { testOrders, testOffers }),
     slots: slots.map((slot) => ({
       ...publicSlot(slot), unlockAt: slot.unlockAt, opened: slot.openedAt !== null,
       state: !slot.presentGiftId ? "empty" : slot.moderationStatus === "hidden" ? "hidden" :

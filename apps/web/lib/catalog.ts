@@ -52,6 +52,8 @@ export type OwnerCalendar = {
   calendar: Omit<PublicCalendar, "slots"> & { description: string; timezone: string; allowAnonymous: boolean };
   themes: Theme[];
   slots: OwnerSlot[];
+  testOffers?: { theme: string; name: string; priceMinor: number; currency: string }[];
+  testOrders?: { id: string; featureKey: string; priceMinor: number; currency: string; status: string }[];
 };
 
 export type OwnerSlot = Slot & {

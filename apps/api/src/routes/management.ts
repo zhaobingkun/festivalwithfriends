@@ -6,6 +6,7 @@ import { calendars } from "@festival/database/schema";
 import { configKey } from "@festival/festival-config";
 import { ownerCalendarInfo, ownerRequired, ownerSessionSql, requireOwner, storedFestival } from "../calendar-store";
 import { ApiError, invalidInput, readJson, type ApiEnv } from "../http";
+import { purchasedFeatures, purchasedThemeGuard } from "../local-payments";
 import { getMonetization } from "../monetization";
 import { clearSession, nowSeconds } from "../security";
 import { giftScope } from "./gifts";
@@ -25,6 +26,7 @@ managementRoutes.patch("/calendars/:slug", async (context) => {
   const { calendar, credential } = await requireOwner(context, context.req.param("slug"));
   const { themeId: themeKey, ...fields } = await readJson(context, changes);
   let themeId: string | undefined;
+  let entitlementGuard: ReturnType<typeof purchasedThemeGuard> | undefined;
   if (themeKey) {
     const config = await storedFestival(DB, calendar);
     if (!config.themeKeys.includes(themeKey)) throw invalidInput();
@@ -33,21 +35,33 @@ managementRoutes.patch("/calendars/:slug", async (context) => {
     if (!selected) throw invalidInput();
     if (selected !== calendar.themeId) {
       const commercial = await getMonetization(context.env, calendar.siteId, calendar.festivalId);
-      const access = commercial.checkFeature(`theme.${themeKey}`);
-      if (!access.allowed) throw new ApiError(403, access.reason, "This theme is unavailable.");
+      const featureKey = `theme.${themeKey}`;
+      const access = commercial.checkFeature(featureKey);
+      if (!access.allowed) {
+        if (access.reason !== "PAYMENT_DISABLED" || !(await purchasedFeatures(context.env, calendar)).has(featureKey)) {
+          throw new ApiError(403, access.reason, "This theme is unavailable.");
+        }
+        entitlementGuard = purchasedThemeGuard(calendar, featureKey);
+      }
       themeId = selected;
     }
   }
 
   const [updated] = await drizzle(DB).update(calendars).set({ ...fields, themeId, updatedAt: nowSeconds() })
     .where(and(
-      eq(calendars.id, calendar.id), eq(calendars.siteId, calendar.siteId),
+      eq(calendars.id, calendar.id), eq(calendars.siteId, calendar.siteId), entitlementGuard,
       sql`${calendars.status} <> 'disabled' AND EXISTS (
         SELECT 1 FROM calendar_access a WHERE a.calendar_id = ${calendar.id} AND a.token_hash = ${credential}
           AND a.kind = 'session' AND a.revoked_at IS NULL AND a.expires_at > unixepoch()
       )`,
     )).returning();
-  if (!updated) throw ownerRequired();
+  if (!updated) {
+    if (entitlementGuard) {
+      await requireOwner(context, calendar.slug);
+      throw new ApiError(403, "PAYMENT_DISABLED", "The theme entitlement is unavailable.");
+    }
+    throw ownerRequired();
+  }
   return context.json({ data: { calendar: await ownerCalendarInfo(DB, updated) } });
 });
 

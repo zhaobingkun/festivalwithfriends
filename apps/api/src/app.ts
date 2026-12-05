@@ -4,13 +4,15 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { siteDomains, sites } from "@festival/database/schema";
 import { protectedHeaders } from "../../../packages/shared/src/response-security";
-import { acceptsWrite } from "@festival/shared/routing";
+import { acceptsWrite, isLocalPaymentWebhook } from "@festival/shared/routing";
 import { ApiError, apiError, notFound, type ApiEnv } from "./http";
+import { localPaymentSecret } from "./local-payments";
 import { authRoutes } from "./routes/auth";
 import { calendarRoutes } from "./routes/calendars";
 import { catalogRoutes } from "./routes/catalog";
 import { eventRoutes } from "./routes/events";
 import { giftRoutes } from "./routes/gifts";
+import { localPaymentRoutes } from "./routes/local-payments";
 import { managementRoutes } from "./routes/management";
 import { publicationRoutes } from "./routes/publication";
 import { reportRoutes } from "./routes/reports";
@@ -23,7 +25,8 @@ api.use("*", async (context, next) => {
   for (const [key, value] of Object.entries(protectedHeaders)) context.header(key, value);
   context.header("X-Request-Id", context.get("requestId"));
   context.header("Vary", "Origin, Sec-Fetch-Site");
-  if (!acceptsWrite(context.req.raw)) {
+  const signedLocalWebhook = isLocalPaymentWebhook(context.req.raw, context.env.APP_ENV) && localPaymentSecret(context.env);
+  if (!signedLocalWebhook && !acceptsWrite(context.req.raw)) {
     throw new ApiError(403, "FORBIDDEN", "This request must originate from the current site.");
   }
   const { DB, trustedSite } = context.env;
@@ -56,6 +59,7 @@ api.route("/api/v1", managementRoutes);
 api.route("/api/v1", reportRoutes);
 api.route("/api/v1", eventRoutes);
 api.route("/api/v1", publicationRoutes);
+api.route("/api/v1", localPaymentRoutes);
 
 api.notFound((context) => apiError(context, notFound()));
 api.onError((error, context) => {
