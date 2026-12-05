@@ -1,6 +1,6 @@
 import { createHash, generateKeyPairSync, sign, verify } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { createWaffoSandbox, inspectWaffoTestPayment, reconcileWaffoTestOrder, verifyWaffoSignature } from "../packages/monetization/src/waffo-sandbox";
+import { createWaffoSandbox, inspectWaffoTestPayment, reconcileWaffoTestOrder, startWaffoMerchantTestCheckout, verifyWaffoSignature } from "../packages/monetization/src/waffo-sandbox";
 
 const offer = { storeSlug: "festival-test", storeId: "STO_Festival", productId: "PROD_Theme", currency: "USD" as const, priceMinor: 299 };
 const product = { id: offer.productId, status: "active", prices: [{ currency: "USD", priceInfo: { amount: "2.9900" } }] };
@@ -9,6 +9,8 @@ const checkoutUrl = "https://pancake.waffo.ai/store/festival-test/checkout/CHK_S
 const checkout = { sessionId: "CHK_Session", checkoutUrl };
 const keys = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const key = keys.publicKey.export({ type: "spki", format: "pem" }).toString();
+const reference = "8ea4ca82-26c5-4549-855f-dc8b4fc99418";
+const merchant = { id: "MER_Test", privateKey: keys.privateKey.export({ type: "pkcs8", format: "pem" }).toString() };
 const payment = { id: "PAY_Example", mode: "test", storeId: offer.storeId, eventType: "order.completed",
   data: { orderId: "ORD_Example", orderStatus: "completed", paymentStatus: "succeeded", currency: "USD", amount: "3.23",
     chargedAmount: "3.23", listPrice: { subtotal: "2.99", total: "3.23" }, buyerName: "示例" },
@@ -88,10 +90,69 @@ describe("Waffo test notifications", () => {
   });
 });
 
+describe("Waffo merchant test checkout", () => {
+  const testStore = { ...store, prodEnabled: false };
+
+  it("locks the price and local order using a signed, idempotent request after two catalog checks", async () => {
+    const send = fake({ store: testStore }, { store }, checkout, { store: testStore }, { store }, checkout);
+    for (const ref of [reference, reference.toUpperCase()]) {
+      await expect(startWaffoMerchantTestCheckout(offer, merchant, ref, send)).resolves.toEqual({ ...checkout, orderReference: reference });
+    }
+    const paths = send.mock.calls.map(([url]) => new URL(String(url)).pathname);
+    expect(paths).toEqual([
+      "/v1/graphql", "/v1/graphql", "/v1/actions/checkout/create-session",
+      "/v1/graphql", "/v1/graphql", "/v1/actions/checkout/create-session",
+    ]);
+    const lookup = send.mock.calls[0][1];
+    expect(JSON.parse(lookup?.body as string)).toMatchObject({ variables: { storeId: offer.storeId }, query: expect.stringContaining("prodEnabled") });
+    const publicHeaders = new Headers(send.mock.calls[1][1]?.headers);
+    expect(publicHeaders.get("X-Environment")).toBe("test");
+    expect(publicHeaders.get("X-Store-Slug")).toBe(offer.storeSlug);
+    for (const index of [0, 2, 5]) {
+      const request = send.mock.calls[index][1];
+      const headers = new Headers(request?.headers);
+      const body = request?.body as string;
+      expect(headers.get("X-Merchant-Id")).toBe(merchant.id);
+      expect(headers.has("X-Environment")).toBe(false);
+      const canonical = ["POST", paths[index], headers.get("X-Timestamp"), createHash("sha256").update(body).digest("base64")].join("\n");
+      expect(verify("RSA-SHA256", Buffer.from(canonical), keys.publicKey, Buffer.from(headers.get("X-Signature")!, "base64"))).toBe(true);
+      if (index === 0) {
+        expect(headers.has("X-Idempotency-Key")).toBe(false);
+      } else {
+        expect(headers.get("X-Idempotency-Key")).toBe(`festival-test-checkout-${offer.storeId}-${reference}`);
+        expect(JSON.parse(body)).toEqual({
+          productId: offer.productId, currency: "USD", orderMerchantExternalId: reference,
+          priceSnapshot: { amount: "2.99", taxCategory: "digital_goods", taxIncluded: false },
+          allowPromotionCodes: false, expiresInSeconds: 900,
+        });
+      }
+    }
+  });
+
+  it.each([
+    { ...testStore, prodEnabled: true }, store, { ...testStore, slug: "wrong-store" },
+    { ...testStore, onetimeProducts: [{ ...product, status: "inactive" }] },
+  ])("blocks checkout when the signed store cannot be confirmed as eligible", async (unexpectedStore) => {
+    const send = fake({ store: unexpectedStore });
+    await expect(startWaffoMerchantTestCheckout(offer, merchant, reference, send)).rejects.toThrow(/production payments disabled/);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("blocks checkout when the merchant product is absent from the public test catalog", async () => {
+    const send = fake({ store: testStore }, { store: { ...store, onetimeProducts: [] } });
+    await expect(startWaffoMerchantTestCheckout(offer, merchant, reference, send)).rejects.toThrow(/active one-time test product/);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects a malformed local order before contacting the provider", async () => {
+    const send = fake();
+    await expect(startWaffoMerchantTestCheckout(offer, merchant, "ORD_Waffo", send)).rejects.toThrow();
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+
 describe("Waffo merchant test reconciliation", () => {
-  const reference = "8ea4ca82-26c5-4549-855f-dc8b4fc99418";
   const linked = { ...payment, data: { ...payment.data, orderMerchantExternalId: reference } };
-  const merchant = { id: "MER_Test", privateKey: keys.privateKey.export({ type: "pkcs8", format: "pem" }).toString() };
   const order = { id: "ORD_Example", status: "completed", orderMerchantExternalId: reference, currency: "USD",
     priceSnapshot: { currency: "USD", subtotal: "2.99", total: 3.23 }, buyerEmail: "private@example.test" };
   function reconcile(send: typeof fetch, event = linked, localOrderId = reference) {

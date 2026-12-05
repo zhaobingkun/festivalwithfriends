@@ -51,9 +51,15 @@ pnpm waffo:sandbox checkout
 pnpm waffo:sandbox verify "$ORDER_ID" "$RAW_BODY_FILE" "$SIGNATURE_FILE"
 ```
 
-Store Slug 创建的会话是独立渠道演练。Waffo 要求商户侧认证才能写入 `orderMerchantExternalId`，因此应用内订单关联还需使用测试商户凭证另行联调。接通权益前以保存的商户引用和渠道订单核对商品、币种及原价，并在 D1 事务内去重及更新权益。现有 staging 入口保持原配置。 [结账字段](https://docs.waffo.ai/api-reference/endpoints/orders/create-checkout-session) · [订单与支付查询](https://docs.waffo.ai/api-reference/endpoints/graphql/orders-and-payments)
+Store Slug 创建的会话用于独立渠道演练。带站内订单号的结账与对账需要商户 Test Mode 凭证。将 `WAFFO_TEST_MERCHANT_ID` 和 `WAFFO_TEST_MERCHANT_PRIVATE_KEY` 保存至本机的 `.wrangler/waffo-test.env`。商户私钥只用于本机签名。 [商户鉴权](https://docs.waffo.ai/api-reference/authentication)
 
-商户对账命令使用已带站内订单 UUID 的 Waffo 测试回调。请在 `.wrangler/waffo-test.env` 中配置 Test Mode 的 `WAFFO_TEST_MERCHANT_ID` 和 `WAFFO_TEST_MERCHANT_PRIVATE_KEY`。私钥在本机签署只读 GraphQL 请求。命令先验证回调原文、测试环境、商店、渠道订单和商户外部订单号，再核对渠道当前订单的状态、原价与实付总额。命令仅输出已核对的订单摘要。 [商户鉴权](https://docs.waffo.ai/api-reference/authentication) · [按商户外部订单号查询](https://docs.waffo.ai/api-reference/endpoints/graphql/orders-and-payments)
+从本地支付预览创建测试订单后，将页面显示的订单 UUID 填入 `LOCAL_ORDER_ID`。商户结账先核对签名查询返回的商店、关联商品和标价，要求 `prodEnabled` 明确为 `false`，并通过公开 Test Mode 目录再次核对商品。会话锁定 USD 2.99 税前标价，有效期为 15 分钟。渠道在 24 小时内按幂等键复用成功请求，同一测试订单重试使用原 UUID。会话过期后，重新开始一次测试购买并使用新的站内测试订单。 [结账字段](https://docs.waffo.ai/api-reference/endpoints/orders/create-checkout-session) · [商店字段](https://docs.waffo.ai/api-reference/endpoints/graphql/stores-and-products) · [幂等规则](https://docs.waffo.ai/api-reference/introduction#idempotency)
+
+```sh
+pnpm waffo:sandbox merchant-checkout "$LOCAL_ORDER_ID"
+```
+
+商户对账命令先验证同一订单的 Waffo 测试回调原文、测试环境、商店、渠道订单和商户外部订单号，再核对渠道当前订单的状态、原价与实付总额。命令仅输出已核对的订单摘要。实际回调的接收及权益更新待沙箱联调，接通权益时还须核对订单保存的商品并在 D1 事务内去重及更新权益。 [按商户外部订单号查询](https://docs.waffo.ai/api-reference/endpoints/graphql/orders-and-payments)
 
 ```sh
 pnpm waffo:sandbox reconcile "$LOCAL_ORDER_ID" "$ORDER_ID" "$RAW_BODY_FILE" "$SIGNATURE_FILE"
