@@ -30,5 +30,5 @@ export function signPaymentFixture(orderId: string, status: string, fields: Reco
     ...fields,
   });
   const signature = createHmac("sha256", demoPayment.secret).update(body).digest("hex");
-  return { body, headers: { "Content-Type": "application/json", "creem-signature": signature } };
+  return { body, headers: { "Content-Type": "application/json", "x-festival-test-signature": signature } };
 }

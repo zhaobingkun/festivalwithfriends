@@ -23,7 +23,7 @@
     "commercial:local": "node scripts/commercial-config.mjs",
     "preview:payments:local": "node tests/helpers/start-web.mjs 8789 --mock-payments",
     "payment:event:local": "node scripts/payment-event-local.mjs",
-    "creem:sandbox": "node scripts/creem-sandbox.mjs",
+    "waffo:sandbox": "node scripts/waffo-sandbox.mjs",
     "reports:local": "node scripts/moderation.mjs",
     "cleanup:local": "node scripts/cleanup.mjs",
     "load:local": "node scripts/load-local.mjs",

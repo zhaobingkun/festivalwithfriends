@@ -576,7 +576,7 @@ festival-with-friends/
 
 一期：`GET /site/config` 增加有效商业模式及公开功能策略；`GET /features` 返回当前节日可用功能和有效价格，不暴露内部配置；受保护运营命令支持读取、校验、更新、回滚配置并记录审计。二期后台提供 `GET/PATCH /admin/monetization`、`GET/PATCH /admin/features`，更新需版本号、管理员鉴权及 CSRF 防护。模式修改失败不产生部分生效状态。
 
-预留 `PaymentProvider` 接口：createCheckout、verifyWebhook、queryPayment、refund（按渠道支持）；首期使用 DisabledPaymentProvider，任何真实支付请求返回 PAYMENT_DISABLED，不加载 SDK。未来可选择 Creem，经负责人批准并验证渠道资格后实现 `POST /orders`、`GET /orders/:id`、`POST /payments/webhook`、`GET /entitlements`。支付金额由服务端读取，禁止信任客户端价格。Webhook 验签、金额币种校验、幂等处理；仅确认支付成功后原子更新订单及权益。回跳页面不得直接授予权益。退款、拒付、失败和重复事件需有状态机及对账流程。
+预留 `PaymentProvider` 接口：createCheckout、verifyWebhook、queryPayment、refund（按渠道支持）；首期使用 DisabledPaymentProvider，任何真实支付请求返回 PAYMENT_DISABLED，不加载 SDK。后续支付渠道选用 Waffo Pancake，经负责人批准并验证渠道资格后实现 `POST /orders`、`GET /orders/:id`、`POST /payments/webhook`、`GET /entitlements`。支付金额由服务端读取，禁止信任客户端价格。Webhook 验签、金额币种校验、幂等处理；仅确认支付成功后原子更新订单及权益。回跳页面不得直接授予权益。退款、拒付、失败和重复事件需有状态机及对账流程。
 
 ### 20.5 模式切换与历史数据
 

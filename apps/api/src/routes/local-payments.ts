@@ -100,7 +100,7 @@ localPaymentRoutes.post("/payments/webhook", async (context) => {
   const secret = localPaymentSecret(context.env);
   if (!secret) throw notFound();
   const body = await context.req.arrayBuffer();
-  if (!await verifyPaymentSignature(body, context.req.header("creem-signature") ?? "", secret)) {
+  if (!await verifyPaymentSignature(body, context.req.header("x-festival-test-signature") ?? "", secret)) {
     throw new ApiError(401, "INVALID_SIGNATURE", "This payment notification could not be verified.");
   }
   let input: unknown;
