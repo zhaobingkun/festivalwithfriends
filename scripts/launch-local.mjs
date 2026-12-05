@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { startLocalWorker } from "../tests/helpers/local-worker.mjs";
 import festival from "../configs/festivals/new-year-2027.json" with { type: "json" };
+import winter from "../configs/themes/winter-silver.json" with { type: "json" };
 
 const hostname = "staging.festival.test";
 const canonical = `https://${hostname}`;
@@ -36,7 +37,7 @@ try {
   assert.equal(catalog.festivals[0].unlockMode, festival.unlockMode);
   assert.equal(Object.keys(catalog.festivals[0].giftCatalog).length, 10);
   assert.equal(catalog.themes.length, 3);
-  assert.equal(catalog.monetizationMode, "ADS_ONLY");
+  assert.equal(catalog.monetizationMode, "FREE");
   assert.equal(catalog.adsConfig.enabled, false);
   assert.ok(catalog.features.every(({ allowed, effectivePrice }) => allowed && effectivePrice.amountMinor === 0));
 
@@ -49,6 +50,9 @@ try {
   assert.equal(homepage.headers()["x-robots-tag"], "noindex");
   assert.ok((await homepage.text()).includes(`href="${canonical}/"`));
   for (const path of ["/ads.txt", "/valentine"]) assert.equal((await request(path)).status(), 404);
+  for (const path of ["/api/v1/orders", "/api/v1/payments/webhook"]) {
+    assert.equal((await request(path, { payload: {} })).status(), 404);
+  }
   assert.equal((await request("/", { host: "unregistered.festival.test" })).status(), 404);
 
   const zones = [
@@ -59,7 +63,7 @@ try {
   for (const zone of zones) {
     const now = Date.now();
     const created = await request("/api/v1/calendars", { payload: {
-      festivalId: id, themeId: festival.theme, timezone: zone.timezone, nickname: "Release rehearsal", allowAnonymous: true,
+      festivalId: id, themeId: winter.themeKey, timezone: zone.timezone, nickname: "Release rehearsal", allowAnonymous: true,
     } });
     if (now >= Date.parse(zone.end)) {
       assert.equal(created.status(), 410);
@@ -78,6 +82,9 @@ try {
     const publicCalendar = await responseData(calendarPath);
     assert.deepEqual(publicCalendar.dates, dates);
     const owner = await responseData(`/api/v1/manage/${slug}`, { cookie });
+    assert.equal(owner.testOffers, undefined);
+    assert.equal(owner.testOrders, undefined);
+    assert.equal((await request(calendarPath + "/poster", { cookie })).status(), 200);
     assert.equal(owner.slots.length, 8);
     assert.equal(owner.calendar.closesAt, Date.parse(zone.end) / 1000);
     const [first] = owner.slots;
@@ -86,7 +93,7 @@ try {
 
     const message = "Synthetic launch wish";
     const gift = await request(calendarPath + "/gifts", {
-      payload: { slotId: first.id, anonymous: true, giftType: festival.giftTypes[0], message },
+      payload: { slotId: first.id, anonymous: true, giftType: "gold-box", message },
     });
     assert.equal(gift.status(), 201);
     const open = await request(`${calendarPath}/slots/${first.id}/open`, { cookie, payload: {} });
@@ -108,7 +115,8 @@ try {
   console.log(JSON.stringify({
     environment: "isolated local workerd and D1 using staging settings",
     catalog: { festival: id, ...dates, themes: catalog.themes.length },
-    seedApplications: 2, indexing: publication.index, ads: catalog.adsConfig.enabled, zones: results,
+    seedApplications: 2, monetizationMode: catalog.monetizationMode,
+    indexing: publication.index, ads: catalog.adsConfig.enabled, paymentEndpoints: 404, zones: results,
   }, null, 2));
 } finally {
   await fixture.close();

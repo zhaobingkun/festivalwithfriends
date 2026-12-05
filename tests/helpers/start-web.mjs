@@ -28,7 +28,7 @@ process.on("SIGINT", stop);
 try {
   run(wrangler, "d1", "migrations", "apply", "DB", "--local", "-c", "apps/api/wrangler.jsonc", "--persist-to", state);
   if (launchHostname) {
-    const seed = spawnSync(process.execPath, ["scripts/seed-local.mjs", "--staging-hostname", launchHostname], { encoding: "utf8" });
+    const seed = spawnSync(process.execPath, ["scripts/seed-local.mjs", "--staging-hostname", launchHostname, "--free"], { encoding: "utf8" });
     if (seed.status !== 0) throw new Error("Could not generate staging seed SQL.");
     const input = join(directory, "staging-seed.sql");
     await writeFile(input, seed.stdout);

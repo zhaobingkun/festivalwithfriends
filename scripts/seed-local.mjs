@@ -13,6 +13,7 @@ import giftCatalog from "../configs/gifts/new-year.json" with { type: "json" };
 
 const { values } = parseArgs({ options: {
   validation: { type: "boolean" },
+  free: { type: "boolean" },
   "staging-hostname": { type: "string" },
 } });
 const stagingHostname = values["staging-hostname"]?.trim().toLowerCase();
@@ -52,7 +53,7 @@ const insertTheme = `
   WHERE themes.config_json <> excluded.config_json`}`;
 const insertMode = `
   INSERT INTO monetization_configs (id, site_id, scope_key, mode, version, updated_at)
-  VALUES (?1 || '/site', ?1, 'site', 'ADS_ONLY', 1, unixepoch())
+  VALUES (?1 || '/site', ?1, 'site', ?2, 1, unixepoch())
   ON CONFLICT(site_id, scope_key) DO NOTHING
 `;
 const insertAds = `
@@ -63,7 +64,7 @@ const insertAds = `
 const statements = [
   ...validSites.flatMap(({ siteKey, name, locale, hostnames }) => [
     [upsertSite, siteKey, name, locale],
-    [insertMode, siteKey],
+    [insertMode, siteKey, values.free ? "FREE" : "ADS_ONLY"],
     [insertAds, siteKey],
     ...hostnames.map((hostname, index) => [insertDomain, hostname, siteKey, Number(index === 0)]),
   ]),
