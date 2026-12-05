@@ -12,7 +12,7 @@ if (!Number.isSafeInteger(seconds) || seconds < 10 || seconds > 300) {
 
 const visitors = 50;
 const pace = 5000;
-const staging = values.staging ? await stagingClient() : undefined;
+const staging = values.staging ? await stagingClient({ multiplex: true }) : undefined;
 const fixture = staging ? undefined : await startLocalWorker();
 const origin = staging?.origin ?? fixture.origin;
 let stopped = false;
@@ -80,24 +80,25 @@ try {
   ];
   const start = performance.now();
   const deadline = start + seconds * 1000;
-  const environment = staging ? "Cloudflare staging via HTTPS" : "local workerd and D1 on loopback";
+  const environment = staging ? "Cloudflare staging via multiplexed HTTP/2" : "local workerd and D1 on loopback";
   console.log(`Measuring ${visitors} virtual visitors for ${seconds} seconds on ${environment}.`);
 
   async function measure(name, target, expected, payload, cookie) {
     const started = performance.now();
     peak = Math.max(peak, ++inFlight);
     let status = 0;
+    let transportFailure;
     try {
       const response = await request(target, payload, cookie);
       await response.arrayBuffer();
       status = response.status;
-    } catch {
-      // Status 0 records a failed request without retaining its URL, values or credentials.
+    } catch (error) {
+      transportFailure = error?.name === "TimeoutError" || error?.name === "AbortError" ? "timeout-or-abort" : "network";
     } finally {
       inFlight--;
     }
     if (!samples.has(name)) samples.set(name, []);
-    samples.get(name).push({ elapsed: performance.now() - started, status, ok: status === expected });
+    samples.get(name).push({ elapsed: performance.now() - started, status, ok: status === expected, transportFailure });
   }
 
   async function visit(id) {
@@ -127,6 +128,10 @@ try {
       requests: rows.length, unexpected: errors.length,
       p95Ms: Math.round(times[Math.ceil(times.length * 0.95) - 1] ?? 0),
       failedStatuses: errors.reduce((counts, { status }) => ({ ...counts, [status]: (counts[status] ?? 0) + 1 }), {}),
+      transportFailures: errors.reduce((counts, { transportFailure }) => {
+        if (transportFailure) counts[transportFailure] = (counts[transportFailure] ?? 0) + 1;
+        return counts;
+      }, {}),
     };
   }
 
@@ -143,10 +148,14 @@ try {
 } finally {
   process.removeListener("SIGINT", stop);
   process.removeListener("SIGTERM", stop);
-  if (remoteCleanup) {
-    const response = await remoteCleanup();
-    assert.equal(response.status, 200, "The synthetic staging calendar could not be cleaned up.");
-    await response.arrayBuffer();
+  try {
+    if (remoteCleanup) {
+      const response = await remoteCleanup();
+      assert.equal(response.status, 200, "The synthetic staging calendar could not be cleaned up.");
+      await response.arrayBuffer();
+    }
+  } finally {
+    staging?.close();
+    await fixture?.close();
   }
-  await fixture?.close();
 }
