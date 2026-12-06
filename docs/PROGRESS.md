@@ -1,5 +1,25 @@
 # 开发进度与沟通记录
 
+## 2026-12-06 生产正式上线（festivalwithfriends.com）
+
+- 用户确认 `festivalwithfriends.com` 已在当前 Cloudflare 账号托管，并授权创建独立生产资源与正式发布；联系邮箱为 `support@festivalwithfriends.com`。
+- 在当前 Cloudflare 账号创建隔离生产 D1 `festival-prod`（区域 `WNAM`，UUID `3bcbcf83-5806-4f76-bd17-f26e908adfc8`），应用全部 5 份迁移 `0000`–`0004`，导入免费首发生产 SQL（`festivalwithfriends.com`、`support@festivalwithfriends.com`、New Year 2027、3 套主题、10 种礼盒、全站 `FREE` 模式、广告关闭），记录初始化后 Time Travel 书签 `00000001-00000008-00005139-b69c54f4c9c4a9087cce05144d015b9c`。
+- 部署独立生产双 Worker（私有配置存于本机忽略目录 `.wrangler/production/`）：
+  - `festival-api`：版本 `a113a677-4671-43f0-aa0b-35ac86490da7`（启动 97 ms，1,356.14 KiB / gzip 248.63 KiB），无公网入口，绑定生产 D1，注入独立随机 `RATE_LIMIT_HMAC_KEY` secret，配置每日 UTC 03:00 Cron 清理（先以 `CLEANUP_MODE="dry-run"`、`CLEANUP_RETENTION_DAYS=365` 运行），`ADS_APPROVED=false`、`GA4_APPROVED=true`、`TURNSTILE_ENABLED=false`。
+  - `festival-web`：版本 `216c2d05-7c22-4f6c-a2f1-ddb2e5c25289`（启动 126 ms，5,724.20 KiB / gzip 1,200.21 KiB，35 份静态资产），经私有 Service Binding 调用 `festival-api`，绑定自定义域名 `festivalwithfriends.com`。
+- 公网端到端冒烟测试 `https://festivalwithfriends.com` 全部通过：
+  - `/api/v1/_health`、`/api/v1/site/config`（`FREE` 模式、19 项免费、广告关闭）、`/api/v1/site/publication`（`index: true`、`contactEmail: support@festivalwithfriends.com`）均符合预期。
+  - `robots.txt`、`sitemap.xml` 及 10 个公开索引页均返回 200、精确 `canonical`、页脚与 `/about` 含 `Advent With Friends` 链接、`/contact` 含联系邮箱、`/privacy`/`/terms`/`/faq` 含 365 天保留期说明；`/ads.txt`、`/valentine`、`/api/v1/orders`、`/api/v1/payments/webhook` 均返回 404。
+  - 完成合成冒烟日历创建（8 格、`__Host-ff_manage_` Cookie）、公开页与管理页 `X-Robots-Tag: noindex` 及无私密描述泄漏校验、免费赠送金色礼盒、提前拆礼返回 403 `GIFT_LOCKED`、海报接口、恢复链接换会话，以及主人删除冒烟日历（删后 404）。
+- 后续待办：在 Cloudflare Email Routing 配置 `support@festivalwithfriends.com` 转发、按需补充 `www.festivalwithfriends.com` 301 跳转与 GA4 Measurement ID / Turnstile / Search Console，并在观察首日 Cron dry-run 日志正常后将 `CLEANUP_MODE` 切为 `"apply"`。
+
+## 2026-12-06 正式主域名、联系邮箱与 GitHub 仓库确认
+
+- 用户确认已注册正式主域名 **`festivalwithfriends.com`**，并指定联系邮箱 **`support@festivalwithfriends.com`**。
+- 已绑定远程 GitHub 仓库 `https://github.com/zhaobingkun/festivalwithfriends.git` 并推送 `main` 分支。
+- 扩展 `scripts/seed-local.mjs` 支持 `--contact-email`、`--ga4-id`、`--gsc-verification` 写入站点 `config_json`，已通过 `tests/production-command.test.ts` 与 `pnpm lint` / `pnpm typecheck` 验证。
+- 待确认域名 Cloudflare 托管状态、是否启用 GA4 / Turnstile 凭证及正式生产部署授权后，再创建生产 Cloudflare 资源并上线。
+
 ## 2026-12-06 合规文案、每日定时清理与生产部署预检准备
 
 - 经用户确认，在不依赖正式域名且不触碰云端资源的前提下，落地三项正式上线前准备：

@@ -18,7 +18,11 @@
 
 免费首发验收按活动配置逐项检查主题、礼盒、关联动画和海报的价格和可用状态，并实际使用每种主题创建日历、赠送每种礼盒、读取海报数据。管理页不显示测试订单，支付下单和回调路径返回 404。
 
-正式发布需要明确公网主机名及生产授权。获得授权后，在独立的生产域名、两套 Worker（参考 `apps/api/wrangler.production.jsonc`、`apps/web/wrangler.production.jsonc`）和 D1（`festival-prod`）上补齐主域名映射、迁移、密钥（`RATE_LIMIT_HMAC_KEY` 及启用 Turnstile 时的 `TURNSTILE_SECRET_KEY`），并通过 `pnpm deploy:production --apply` 执行预检后依次部署 API 与 Web。定时清理默认以 `CLEANUP_MODE="dry-run"` 运行每日 UTC 03:00 Cron，确认首日脱敏日志无误后再切为 `"apply"`。上线后的冒烟覆盖创建、分享、收礼、解锁、恢复，以及公开页的 canonical 和 sitemap、私人页 noindex。
+正式发布需要明确公网主机名及生产授权。2026-12-06 获批正式上线 `https://festivalwithfriends.com`（联系邮箱 `support@festivalwithfriends.com`）：
+- D1：`festival-prod`（UUID `3bcbcf83-5806-4f76-bd17-f26e908adfc8`，区域 `WNAM`），已应用 `0000`–`0004` 迁移并导入免费首发 SQL（书签 `00000001-00000008-00005139-b69c54f4c9c4a9087cce05144d015b9c`）。
+- API Worker：`festival-api` 版本 `a113a677-4671-43f0-aa0b-35ac86490da7`（无公网路由，已注入 `RATE_LIMIT_HMAC_KEY`，每日 UTC 03:00 Cron 清理默认 `CLEANUP_MODE="dry-run"`、`CLEANUP_RETENTION_DAYS=365`）。
+- Web Worker：`festival-web` 版本 `216c2d05-7c22-4f6c-a2f1-ddb2e5c25289`（绑定自定义域名 `festivalwithfriends.com`，经私有 Service Binding 访问 `festival-api`）。
+- 公网冒烟已通过：10 个公开索引页、`robots.txt`/`sitemap.xml`、19 项免费能力、关闭广告与支付路由（404）、创建/送礼/锁定 403/海报/恢复/删除全链路与私密页 `noindex`。后续观察首日 Cron 脱敏日志无误后再将 `CLEANUP_MODE` 切换为 `"apply"`，按需接入 GA4 Measurement ID、Search Console、Email Routing 与 Turnstile。
 
 ### 首发配置空库演练
 

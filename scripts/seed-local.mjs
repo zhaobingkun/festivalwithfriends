@@ -16,12 +16,32 @@ const { values } = parseArgs({ options: {
   free: { type: "boolean" },
   hostname: { type: "string" },
   "staging-hostname": { type: "string" },
+  "contact-email": { type: "string" },
+  "ga4-id": { type: "string" },
+  "gsc-verification": { type: "string" },
 } });
 const stagingHostname = (values.hostname ?? values["staging-hostname"])?.trim().toLowerCase();
 const stagingSql = stagingHostname !== undefined;
 if (stagingSql && (values.validation || !/\.[a-z][a-z0-9-]*$/.test(stagingHostname))) {
   throw new Error("Release SQL requires a DNS hostname and excludes validation fixtures.");
 }
+const siteSettings = {};
+if (values["contact-email"] !== undefined) {
+  const email = values["contact-email"].trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Provide a valid --contact-email address.");
+  siteSettings.contactEmail = email;
+}
+if (values["ga4-id"] !== undefined) {
+  const measurementId = values["ga4-id"].trim();
+  if (!/^G-[A-Z0-9]{4,20}$/.test(measurementId)) throw new Error("Provide a valid --ga4-id (G-...).");
+  siteSettings.analytics = { enabled: true, measurementId };
+}
+if (values["gsc-verification"] !== undefined) {
+  const verification = values["gsc-verification"].trim();
+  if (!/^[a-zA-Z0-9_-]{8,128}$/.test(verification)) throw new Error("Provide a valid --gsc-verification token.");
+  siteSettings.googleSiteVerification = verification;
+}
+const siteConfigJson = JSON.stringify(siteSettings);
 
 const configuredSites = stagingSql
   ? sites.filter(({ siteKey }) => siteKey === newYear.siteKey).map((site) => ({ ...site, hostnames: [stagingHostname] }))
@@ -40,7 +60,7 @@ for (const festival of festivals) {
   }
 }
 
-const upsertSite = "INSERT INTO sites (id, site_key, name, locale) VALUES (?1, ?1, ?2, ?3) ON CONFLICT(site_key) DO NOTHING";
+const upsertSite = "INSERT INTO sites (id, site_key, name, locale, config_json) VALUES (?1, ?1, ?2, ?3, ?4) ON CONFLICT(site_key) DO NOTHING";
 const insertDomain = "INSERT INTO site_domains (hostname, site_id, is_primary) VALUES (?1, ?2, ?3) ON CONFLICT(hostname) DO NOTHING";
 const insertFestival = `
   INSERT INTO festivals (id, site_id, festival_key, year, version, start_date, end_date, unlock_mode, config_json)
@@ -64,7 +84,7 @@ const insertAds = `
 
 const statements = [
   ...validSites.flatMap(({ siteKey, name, locale, hostnames }) => [
-    [upsertSite, siteKey, name, locale],
+    [upsertSite, siteKey, name, locale, siteConfigJson],
     [insertMode, siteKey, values.free ? "FREE" : "ADS_ONLY"],
     [insertAds, siteKey],
     ...hostnames.map((hostname, index) => [insertDomain, hostname, siteKey, Number(index === 0)]),

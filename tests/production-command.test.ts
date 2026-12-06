@@ -176,12 +176,21 @@ it("verifies production secrets, migrations, host registration, and monetization
 
 it("generates reviewable free production launch SQL without validation or dev fixtures", () => {
   const result = spawnSync(process.execPath, [
-    resolve("scripts/seed-local.mjs"), "--free", "--hostname", "calendars.example-prod.org",
+    resolve("scripts/seed-local.mjs"), "--free", "--hostname", "festivalwithfriends.com",
+    "--contact-email", "support@festivalwithfriends.com",
   ], { encoding: "utf8" });
   expect(result.status, result.stderr).toBe(0);
-  expect(result.stdout).toContain("'calendars.example-prod.org'");
+  expect(result.stdout).toContain("'festivalwithfriends.com'");
+  expect(result.stdout).toContain('"contactEmail":"support@festivalwithfriends.com"');
   expect(result.stdout).toContain("'FREE'");
   expect(result.stdout).toContain("'new-year/new-year/2027/");
   expect(result.stdout).not.toContain("valentine");
   expect(result.stdout).not.toContain("localhost");
+
+  const invalid = spawnSync(process.execPath, [
+    resolve("scripts/seed-local.mjs"), "--free", "--hostname", "festivalwithfriends.com",
+    "--contact-email", "not-an-email",
+  ], { encoding: "utf8" });
+  expect(invalid.status).toBe(1);
+  expect(invalid.stderr).toContain("--contact-email");
 });
