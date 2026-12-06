@@ -8,6 +8,7 @@ import { notFound, type ApiEnv } from "../http";
 const webSettings = z.object({
   contactEmail: z.email().optional(),
   googleSiteVerification: z.string().regex(/^[a-zA-Z0-9_-]{8,128}$/).optional(),
+  gtmContainerId: z.string().regex(/^GTM-[A-Z0-9]{4,20}$/).optional(),
   analytics: z.object({
     enabled: z.boolean(),
     measurementId: z.string().regex(/^G-[A-Z0-9]{4,20}$/),
@@ -31,6 +32,7 @@ publicationRoutes.get("/site/publication", async (context) => {
     index: production,
     contactEmail: settings?.contactEmail,
     googleSiteVerification: production ? settings?.googleSiteVerification : undefined,
+    gtmContainerId: production && GA4_APPROVED === true ? settings?.gtmContainerId : undefined,
     measurementId: production && GA4_APPROVED === true && settings?.analytics?.enabled
       ? settings.analytics.measurementId : undefined,
   } });

@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
+import { getPublication } from "../lib/publication";
+import { publicTagPages } from "../response-security";
 import "./site.css";
 
 export const metadata: Metadata = {
@@ -10,10 +13,24 @@ export const metadata: Metadata = {
   robots: { index: false, follow: true },
 };
 
+const gtmBootstrap = "window.dataLayer = window.dataLayer || []; function gtag(){dataLayer.push(arguments);} gtag('js', new Date());";
+
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   await connection();
+  const requestHeaders = await headers();
+  const pathname = requestHeaders.get("x-festival-pathname") ?? "";
+  const nonce = requestHeaders.get("x-nonce") ?? undefined;
+  const gtmId = publicTagPages.has(pathname)
+    ? (await getPublication().catch(() => undefined))?.gtmContainerId
+    : undefined;
   return (
     <html lang="en">
+      <head>
+        {gtmId && <>
+          <script nonce={nonce} async src={`https://www.googletagmanager.com/gtm.js?id=${gtmId}`} />
+          <script nonce={nonce} dangerouslySetInnerHTML={{ __html: gtmBootstrap }} />
+        </>}
+      </head>
       <body>
         <a className="skip-link" href="#main-content">Skip to content</a>
         <header className="site-header">

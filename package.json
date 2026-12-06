@@ -34,7 +34,9 @@
     "rollback:local": "node scripts/rehearse-rollback.mjs",
     "perf:local": "node scripts/mobile-local.mjs",
     "smoke:launch:local": "node scripts/launch-local.mjs",
-    "smoke:staging": "node scripts/smoke-staging.mjs"
+    "smoke:staging": "node scripts/smoke-staging.mjs",
+    "stats:local": "node scripts/stats-report.mjs",
+    "stats:production": "node scripts/stats-report.mjs --remote --config .wrangler/production/api.json"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",

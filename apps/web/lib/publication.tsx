@@ -12,6 +12,7 @@ type Publication = {
   index: boolean;
   contactEmail?: string;
   googleSiteVerification?: string;
+  gtmContainerId?: string;
   measurementId?: string;
 };
 

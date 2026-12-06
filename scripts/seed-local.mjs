@@ -18,6 +18,7 @@ const { values } = parseArgs({ options: {
   "staging-hostname": { type: "string" },
   "contact-email": { type: "string" },
   "ga4-id": { type: "string" },
+  "gtm-id": { type: "string" },
   "gsc-verification": { type: "string" },
 } });
 const stagingHostname = (values.hostname ?? values["staging-hostname"])?.trim().toLowerCase();
@@ -35,6 +36,11 @@ if (values["ga4-id"] !== undefined) {
   const measurementId = values["ga4-id"].trim();
   if (!/^G-[A-Z0-9]{4,20}$/.test(measurementId)) throw new Error("Provide a valid --ga4-id (G-...).");
   siteSettings.analytics = { enabled: true, measurementId };
+}
+if (values["gtm-id"] !== undefined) {
+  const containerId = values["gtm-id"].trim();
+  if (!/^GTM-[A-Z0-9]{4,20}$/.test(containerId)) throw new Error("Provide a valid --gtm-id (GTM-...).");
+  siteSettings.gtmContainerId = containerId;
 }
 if (values["gsc-verification"] !== undefined) {
   const verification = values["gsc-verification"].trim();

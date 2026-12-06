@@ -72,6 +72,7 @@ export default {
     headers.set("x-festival-origin", url.origin);
     headers.set("x-festival-hostname", site.hostname);
     headers.set("x-festival-site-key", site.siteKey);
+    headers.set("x-festival-pathname", url.pathname);
     headers.set("Content-Security-Policy", csp);
     headers.set("x-nonce", nonce);
 

@@ -185,10 +185,13 @@ it("generates reviewable free production launch SQL without validation or dev fi
   const result = spawnSync(process.execPath, [
     resolve("scripts/seed-local.mjs"), "--free", "--hostname", "festivalwithfriends.com",
     "--contact-email", "support@festivalwithfriends.com",
+    "--gtm-id", "GTM-TKWSKKHM",
   ], { encoding: "utf8" });
   expect(result.status, result.stderr).toBe(0);
   expect(result.stdout).toContain("'festivalwithfriends.com'");
+  expect(result.stdout).toContain("'Festival With Friends'");
   expect(result.stdout).toContain('"contactEmail":"support@festivalwithfriends.com"');
+  expect(result.stdout).toContain('"gtmContainerId":"GTM-TKWSKKHM"');
   expect(result.stdout).toContain("'FREE'");
   expect(result.stdout).toContain("'new-year/new-year/2027/");
   expect(result.stdout).not.toContain("valentine");

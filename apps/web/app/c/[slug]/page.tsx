@@ -14,7 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const images = origin ? [new URL("/art/social-card.jpg", origin).href] : undefined;
   return {
     title, description, robots: { index: false, follow: true },
-    openGraph: { title, description, images },
+    openGraph: { type: "website", siteName: "Festival With Friends", title, description, images },
     twitter: { card: "summary_large_image", title, description, images },
   };
 }

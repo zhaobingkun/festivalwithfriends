@@ -1,5 +1,15 @@
 # 开发进度与沟通记录
 
+## 2026-12-06 品牌名统一、GTM 接入与只读日统计脚本
+
+- 结合用户分享的 SEO / 流量诊断报告及后续指令，完成三项上线优化：
+  1. **品牌名统一**：将 `configs/sites/development.json` 与生产 D1 `sites.name` 从 `"New Year With Friends"` 统一更新为 `"Festival With Friends"`，在 `apps/web/app/c/[slug]/page.tsx` 补齐 `openGraph.siteName`，并在 `tests/e2e/publication.spec.ts` 增加 `og:site_name` 断言。
+  2. **Google Tag Manager (`GTM-TKWSKKHM`) 接入**：在 `apps/api/src/routes/publication.ts`、`apps/web/lib/publication.tsx`、`scripts/seed-local.mjs` 新增站点配置项 `gtmContainerId`（仅生产环境且 `GA4_APPROVED=true` 时返回）；在 `apps/web/app/layout.tsx` 的 `<head>` 中仅为公开内容页白名单（`/`、`/new-year`、`/new-year-countdown-calendar`、`/themes`、`/how-it-works`、`/faq`、`/about`、`/contact`、`/privacy`、`/terms`）注入带逐请求 CSP `nonce` 的 `gtm.js?id=GTM-TKWSKKHM` 与 `dataLayer` 初始化脚本，同步更新 `apps/web/response-security.ts` 放行公开页统计域，**私密与交互敏感页（`/create`、`/c/*`、`/manage/*`、`/recover`）继续严格隔离不加载任何第三方脚本**。
+  3. **只读转化漏斗看板**：新增 `scripts/stats-report.mjs`（`pnpm stats:local`、`pnpm stats:production`），按 UTC 日汇总 `daily_stats` 的创建、分享、打开、送礼、拆礼和裂变转化数据，不含任何用户内容。
+- 本地验证：`pnpm lint`、`pnpm typecheck`、`pnpm build`、`tests/production-command.test.ts`、21 项 Playwright E2E（`--retries=0`）全部通过。
+- 生产更新：已更新 `festival-prod` D1 的 `sites.name` 与 `config_json`（写入 `gtmContainerId: "GTM-TKWSKKHM"`），并通过 `scripts/deploy-production.mjs --apply` 完成发布：`festival-api` 版本 `8c718ce9-7927-4ce7-ab6a-2b3babc3c079`，`festival-web` 版本 `67d9d2fb-dc0c-4004-a1a8-ec017457b532`。
+- 公网实测通过：`https://festivalwithfriends.com` 公开页 `og:site_name` 与 JSON-LD `WebSite.name` 均已统一为 `"Festival With Friends"`、`<head>` 带匹配 CSP `nonce` 的 `GTM-TKWSKKHM` 脚本，`/create` 与 `/recover` 不加载任何第三方统计脚本；`pnpm stats:production` 只读查询正常。
+
 ## 2026-12-06 www 301 规范域跳转上线与邮箱转发完成
 
 - 用户确认已在 Cloudflare Email Routing 配置 `support@festivalwithfriends.com` 转发，并要求配置 `www.festivalwithfriends.com` → `https://festivalwithfriends.com` 的 301 永久重定向。

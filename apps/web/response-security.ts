@@ -1,12 +1,20 @@
 import seasonalContent from "../../configs/content/festivals.en.json";
 
-const vendorPages = new Set(["/", "/how-it-works", ...Object.entries(seasonalContent)
-  .flatMap(([key, { landing }]) => [`/${key}`, landing.path])]);
+const seasonalPages = Object.entries(seasonalContent)
+  .flatMap(([key, { landing }]) => [`/${key}`, landing.path]);
+const vendorPages = new Set(["/", "/how-it-works", ...seasonalPages]);
+export const publicTagPages = new Set([
+  "/", "/themes", "/how-it-works", "/faq", "/about", "/contact", "/privacy", "/terms",
+  ...seasonalPages,
+]);
 const adsOrigins = [
   "https://*.googlesyndication.com", "https://*.doubleclick.net", "https://*.google.com",
   "https://*.googletagservices.com", "https://fundingchoicesmessages.google.com",
 ];
-const analyticsOrigins = ["https://*.google-analytics.com", "https://*.analytics.google.com"];
+const analyticsOrigins = [
+  "https://www.googletagmanager.com", "https://*.googletagmanager.com",
+  "https://*.google-analytics.com", "https://*.analytics.google.com",
+];
 const turnstile = "https://challenges.cloudflare.com";
 
 export function newNonce() {
@@ -18,16 +26,18 @@ export function allowsNativePost(path: string) {
 }
 
 export function documentPolicy(nonce: string, pathname: string, production: boolean) {
-  const google = production && vendorPages.has(pathname);
+  const adsAllowed = production && vendorPages.has(pathname);
+  const analyticsAllowed = production && publicTagPages.has(pathname);
   const challenge = allowsNativePost(pathname) ? [turnstile] : [];
-  const ad = google ? adsOrigins : [];
-  const analytics = google ? analyticsOrigins : [];
+  const ad = adsAllowed ? adsOrigins : [];
+  const analytics = analyticsAllowed ? analyticsOrigins : [];
   const frames = [...challenge, ...ad];
+  const media = [...ad, ...analytics];
   return [
     "default-src 'self'",
     `script-src 'nonce-${nonce}' 'strict-dynamic' 'self'`,
     "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' data: blob:${google ? " " + [...ad, ...analytics].join(" ") : ""}`,
+    `img-src 'self' data: blob:${media.length ? " " + media.join(" ") : ""}`,
     `connect-src 'self' ${[...frames, ...analytics].join(" ")}`.trimEnd(),
     `frame-src ${frames.length ? frames.join(" ") : "'none'"}`,
     "object-src 'none'",

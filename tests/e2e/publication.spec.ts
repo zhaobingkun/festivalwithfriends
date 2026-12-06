@@ -74,6 +74,7 @@ test.describe("local production publication settings", () => {
       await expect(page.locator('head meta[name="robots"]')).toHaveAttribute("content", "index, follow");
       await expect(page.locator('head link[rel="canonical"]')).toHaveAttribute("href", canonical + path);
       await expect(page.locator('meta[property="og:url"]')).toHaveAttribute("content", canonical + path);
+      await expect(page.locator('meta[property="og:site_name"]')).toHaveAttribute("content", "Festival With Friends");
       await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", canonical + "/art/social-card.jpg");
       await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", /\S/);
       await expect(page.locator('meta[property="og:description"]')).toHaveAttribute("content", description!);
