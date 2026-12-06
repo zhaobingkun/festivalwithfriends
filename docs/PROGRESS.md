@@ -1,5 +1,21 @@
 # 开发进度与沟通记录
 
+## 2026-12-06 合规文案、每日定时清理与生产部署预检准备
+
+- 经用户确认，在不依赖正式域名且不触碰云端资源的前提下，落地三项正式上线前准备：
+  1. **合规与保留政策补全**：更新 `/privacy`、`/terms` 和 `/faq`，明确活动结束后 **365 天**数据保留与定时删除规则、备份自然过期、13 岁及以上（或当地法定数字同意年龄）儿童隐私声明、匿名边界（短期哈希限流/访客标识与举报审核）及 Turnstile 防滥用说明。
+  2. **API Worker 每日定时清理调度**：在 `packages/database/src/cleanup.ts` 新增跨站点原子清理 `cleanupAllSites`，在 `apps/api/src/scheduled.ts` 与 `apps/api/src/index.ts` 接入 `scheduled()` 处理器（支持 `CLEANUP_MODE` 为 `off` / `dry-run` / `apply` 与 `CLEANUP_RETENTION_DAYS`，非法配置安全回退 `off`，日志仅记录站点与行数统计、不含敏感内容），在 staging 与生产配置样板配置每日 UTC 03:00 Cron Trigger（默认 `dry-run`）。
+  3. **生产配置样板与部署预检**：新增 `apps/api/wrangler.production.jsonc`、`apps/web/wrangler.production.jsonc` 和 `scripts/deploy-production.mjs`（`pnpm deploy:production`），以及 `pnpm db:seed:production:sql` 免费首发 SQL 生成别名。生产样板默认 `APP_ENV="production"`、关闭 `workers_dev` 与 `preview_urls`、关闭广告与测试支付、保留 `GA4_APPROVED=true`（待配置站点 `measurementId` 且访客同意后才在公开页加载）并预留 Turnstile 开关。预检脚本默认 `--dry-run`，`--apply` 会拦截占位符、非公网域名、staging 入口、测试支付开关、未配置 Cron、缺失 `RATE_LIMIT_HMAC_KEY`/`TURNSTILE_SECRET_KEY`、未应用迁移、未注册主域及未授权付费模式。
+- 新增 `tests/scheduled-cleanup.test.ts` 与 `tests/production-command.test.ts`，并在 `tests/e2e/publication.spec.ts` 补充 `/privacy`、`/terms`、`/faq` 的 365 天保留期与 13+ 文案校验。
+- 验证通过：`pnpm lint`、`pnpm typecheck`、`pnpm build`、`pnpm deploy:production --dry-run`（生产 API 包 1,355.84 KiB / gzip 248.61 KiB，生产 Web 包 5,723.93 KiB / gzip 1,200.17 KiB）、**79 项 Vitest** 和 **21 项 Playwright（`--retries=0`）**。未创建或修改任何云端生产资源。
+
+## 2026-12-06 启发说明链接与 GA4 首发策略调整
+
+- 用户确认免费首发阶段 **GA4 先不关**（开发与 staging 继续不加载真实 GA4；生产首发关闭广告和支付，但保留按同意策略启用 GA4 的路径，待正式域名与 GA4 Measurement ID 到位后开启）。已同步更新 [D7 验收与发布手册](D7_ACCEPTANCE.md#全站免费首发)。
+- 用户要求在站内写明本项目受 “Advent With Friends” 启发而独立打造，并为 “Advent With Friends” 添加指向 `https://adventwithfriends.com/` 的链接。已在关于页（`apps/web/app/about/page.tsx`）新增 Inspiration 小节，并在全站页脚（`apps/web/app/layout.tsx`、`apps/web/app/site.css`）添加简明启发说明与带 `rel="noopener noreferrer"` 的外链。
+- 补充 E2E 校验（`tests/e2e/publication.spec.ts`）验证 `/about` 与页脚的链接地址及 `rel` 属性。
+- `pnpm lint`、`pnpm typecheck`、`pnpm build`、75 项 Vitest、21 项 Playwright（`--retries=0`）和 `pnpm smoke:launch:local` 均通过。
+
 ## 2026-12-06 全站免费首发准备
 
 - 用户提出暂停支付接入，已上线功能全部免费并优先上线。首发候选选择站点级 `FREE`，广告与 GA4 同步关闭，继续使用内部 D1 汇总统计。Waffo 资料、回调和正式支付继续后置。

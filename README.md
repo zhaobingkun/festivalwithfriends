@@ -45,7 +45,9 @@ pnpm test:e2e
 
 `pnpm test` 使用独立、内存中的 D1。E2E 使用已构建的 OpenNext Worker，自动启动隔离的本地 D1 并应用迁移及 seed。首次浏览器测试可执行 `pnpm exec playwright install chromium`，或设置 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 使用已有的 Chromium。说明见 [D1 验证记录](docs/PROGRESS.md)。
 
-两套 `wrangler.staging.jsonc` 为 staging 配置样板。远程验收前补录已获授权的域名、数据库绑定与凭证。当前本地配置和 CI 仅运行本地 Workers 与 D1。
+两套 `wrangler.staging.jsonc` 与 `wrangler.production.jsonc` 分别为 staging 和生产配置样板。远程验收或发布前补录已获授权的域名、数据库绑定与凭证。当前本地配置和 CI 仅运行本地 Workers 与 D1。
+
+生产发布使用 `pnpm db:seed:production:sql <正式主机名>` 生成免费首发初始化 SQL，通过 `pnpm deploy:production --dry-run` 做本地预检与打包，获得授权并在云端完成资源与迁移准备后使用 `pnpm deploy:production --apply` 依次部署 API 与 Web。API Worker 的 `scheduled()` 处理每日 UTC 03:00 Cron 清理，受 `CLEANUP_MODE`（`off` / `dry-run` / `apply`）与 `CLEANUP_RETENTION_DAYS`（默认 `365`）控制。
 
 ## D2 API 与本地运营命令
 

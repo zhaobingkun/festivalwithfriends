@@ -30,5 +30,32 @@ export async function cleanupSite(db: D1Database, options: {
   ];
   const [idempotencyKeys, sessions, rateLimits, calendars] = (await db.batch<{ count: number }>(statements))
     .map((result) => apply ? result.results.length : (result.results[0]?.count ?? 0));
-  return { mode: apply ? "apply" : "dry-run", retentionDays, idempotencyKeys, sessions, rateLimits, calendars };
+  return { mode: apply ? "apply" : "dry-run", retentionDays, idempotencyKeys, sessions, rateLimits, calendars } as const;
+}
+
+export async function cleanupAllSites(db: D1Database, options: {
+  now: number; retentionDays: number; apply?: boolean;
+}) {
+  const { now, retentionDays, apply } = options;
+  if (!Number.isSafeInteger(now) || now < 0 || !Number.isSafeInteger(retentionDays) || retentionDays < 1 || retentionDays > 3650) {
+    throw new Error("Choose a valid cleanup time and retention period.");
+  }
+  const { results: rows } = await db.prepare("SELECT id, site_key FROM sites ORDER BY id").all<{ id: string; site_key: string }>();
+  const totals = { idempotencyKeys: 0, sessions: 0, rateLimits: 0, calendars: 0 };
+  const sites: Array<{ siteKey: string; idempotencyKeys: number; sessions: number; rateLimits: number; calendars: number }> = [];
+  for (const row of rows) {
+    const result = await cleanupSite(db, { siteId: row.id, now, retentionDays, apply });
+    totals.idempotencyKeys += result.idempotencyKeys;
+    totals.sessions += result.sessions;
+    totals.rateLimits += result.rateLimits;
+    totals.calendars += result.calendars;
+    sites.push({
+      siteKey: row.site_key,
+      idempotencyKeys: result.idempotencyKeys,
+      sessions: result.sessions,
+      rateLimits: result.rateLimits,
+      calendars: result.calendars,
+    });
+  }
+  return { mode: apply ? "apply" : "dry-run", retentionDays, sitesProcessed: sites.length, totals, sites } as const;
 }

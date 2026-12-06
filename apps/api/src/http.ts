@@ -15,6 +15,8 @@ export type ApiBindings = {
   TURNSTILE_ENABLED?: boolean;
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
+  CLEANUP_MODE?: string;
+  CLEANUP_RETENTION_DAYS?: number | string;
 };
 
 export type ApiEnv = {

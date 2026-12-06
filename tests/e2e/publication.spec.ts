@@ -93,9 +93,28 @@ test.describe("local production publication settings", () => {
       } else {
         await expect(verification).toHaveCount(0);
       }
+      if (path === "/about") {
+        const credit = page.locator("main").getByRole("link", { name: "Advent With Friends" });
+        await expect(credit).toHaveAttribute("href", "https://adventwithfriends.com/");
+        await expect(credit).toHaveAttribute("rel", "noopener noreferrer");
+      }
       if (path === "/contact") {
         await expect(page.getByRole("link", { name: "help@festival.test" })).toHaveAttribute("href", "mailto:help@festival.test");
       }
+      if (path === "/privacy") {
+        await expect(page.locator("main")).toContainText("365 days");
+        await expect(page.locator("main")).toContainText("13 and older");
+      }
+      if (path === "/terms") {
+        await expect(page.locator("main")).toContainText("365 days");
+        await expect(page.locator("main")).toContainText("at least 13");
+      }
+      if (path === "/faq") {
+        await expect(page.locator("main")).toContainText("365 days");
+      }
+      const footerCredit = page.locator("footer").getByRole("link", { name: "Advent With Friends" });
+      await expect(footerCredit).toHaveAttribute("href", "https://adventwithfriends.com/");
+      await expect(footerCredit).toHaveAttribute("rel", "noopener noreferrer");
       if (path === "/new-year") {
         await expect(page.locator('main a[href="/new-year-countdown-calendar"]')).toHaveCount(1);
       }

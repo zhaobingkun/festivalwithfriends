@@ -14,12 +14,13 @@ import giftCatalog from "../configs/gifts/new-year.json" with { type: "json" };
 const { values } = parseArgs({ options: {
   validation: { type: "boolean" },
   free: { type: "boolean" },
+  hostname: { type: "string" },
   "staging-hostname": { type: "string" },
 } });
-const stagingHostname = values["staging-hostname"]?.trim().toLowerCase();
+const stagingHostname = (values.hostname ?? values["staging-hostname"])?.trim().toLowerCase();
 const stagingSql = stagingHostname !== undefined;
 if (stagingSql && (values.validation || !/\.[a-z][a-z0-9-]*$/.test(stagingHostname))) {
-  throw new Error("Staging SQL requires a DNS hostname and excludes validation fixtures.");
+  throw new Error("Release SQL requires a DNS hostname and excludes validation fixtures.");
 }
 
 const configuredSites = stagingSql

@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./schema": "./src/schema.ts"
+    "./schema": "./src/schema.ts",
+    "./cleanup": "./src/cleanup.ts"
   },
   "dependencies": {
     "drizzle-orm": "0.45.4"

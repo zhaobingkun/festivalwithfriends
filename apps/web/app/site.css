@@ -189,7 +189,10 @@ input:user-invalid, textarea:user-invalid { border-color: #ffaaad; }
 .faqs details p { padding: 0 1rem 1rem; font-size: .96rem; }
 .site-footer { border-top: 1px solid var(--line); background: #0b1126; }
 .footer-layout { display: flex; justify-content: space-between; align-items: center; gap: .55rem 1rem; min-height: 5rem; }
+.footer-brand { display: grid; gap: .18rem; padding-block: .65rem; }
 .footer-layout p { font-family: var(--display); color: var(--paper); font-size: 1.25rem; }
+.footer-layout .footer-credit { font-family: var(--body); color: var(--muted); font-size: .82rem; }
+.footer-layout .footer-credit a { color: var(--gold); text-decoration: underline; text-underline-offset: .2em; }
 .footer-layout nav { display: flex; flex-wrap: wrap; gap: .75rem 1.2rem; color: var(--gold); font-size: .88rem; }
 .footer-layout nav a { display: inline-grid; place-items: center; min-height: 44px; }
 

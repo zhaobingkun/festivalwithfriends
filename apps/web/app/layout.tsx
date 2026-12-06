@@ -31,7 +31,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         {children}
         <footer className="site-footer">
           <div className="shell footer-layout">
-            <p>Festival With Friends</p>
+            <div className="footer-brand">
+              <p>Festival With Friends</p>
+              <p className="footer-credit">An independent site inspired by <a href="https://adventwithfriends.com/" target="_blank" rel="noopener noreferrer">Advent With Friends</a>.</p>
+            </div>
             <nav aria-label="Footer">
               <a href="/recover">Recover a calendar</a><a href="/faq">FAQ</a><a href="/about">About</a>
               <a href="/contact">Contact</a><a href="/privacy#cookie-settings">Privacy and cookies</a><a href="/terms">Terms</a>

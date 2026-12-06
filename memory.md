@@ -79,3 +79,8 @@
 - 支付渠道已改为 Waffo Pancake。Store Slug 鉴权通过 `X-Environment: test` 锁定测试环境，不能写应用订单引用。渠道订单关联需要商户测试凭证。Waffo 回调使用 RSA-SHA256，按原始字节验签并检查 `mode`、商店、渠道订单、金额。重试保留原签名时间戳。
 - Waffo 商户签名请求使用秒级时间戳及序列化请求体的 SHA-256。回调签名使用毫秒级时间戳与原始请求字节。对账仅按回调中已确认的站内订单 UUID 查询，并拒绝同一个引用对应多笔渠道订单。
 - Waffo 商户 API 的环境由签名密钥决定。隔离商户结账测试先检查签名查询返回的商店未获生产收款批准，再向公开 Test Mode 目录交叉核对商店、商品及标价。结账写入随站内订单 UUID 发送稳定幂等键，Waffo 只在 24 小时内缓存成功响应。
+
+## 本地测试与运行环境经验
+
+- 在只读或无法访问默认 pnpm store 路径的环境中运行 `pnpm` 11 脚本时，设置 `pnpm_config_verify_deps_before_run=false` 可避免触发交互式重新安装 `node_modules`。
+- 本机运行 Playwright E2E 时，若存在系统代理环境变量可能干扰 `127.0.0.1` 的 `webServer` 就绪探测，清空代理变量（或设 `NO_PROXY=127.0.0.1,localhost`）并按需指定 `PLAYWRIGHT_CHROMIUM_EXECUTABLE="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"` 即可稳定运行。

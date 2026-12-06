@@ -11,6 +11,7 @@ const questions = [
   ["I received a calendar link. What will I see?", "The public page shows the calendar title, its owner’s display name, the dates, theme, and which days have a wish. Only the owner can open a wish."],
   ["Can I change the calendar after sharing it?", "Use your management page to edit the title, display name, private description, theme, or anonymous setting. Your link still works and the original dates and time zone still govern when wishes open."],
   ["What if I lose access to my calendar?", "Paste the private recovery link into the recovery page. If you can still manage the calendar on another device, use that device to replace the recovery link. You need one of those two ways to regain access."],
+  ["How long is my calendar kept?", "Your calendar stays readable for 365 days after the celebration closes, unless you delete it sooner from your management page. After 365 days, expired calendars and their wishes are removed during scheduled cleanup."],
   ["How do I report a problem?", "Use the report form on the public calendar to flag it for review. If you own the calendar, you can also report a wish after opening it."],
 ];
 

@@ -12,13 +12,13 @@
 
 ### 全站免费首发
 
-首发候选用站点级 `FREE` 模式。已上线的主题、礼盒、拆礼效果和海报无需购买即可使用。正式 Worker 保持广告审批开关、支付演示开关及 GA4 关闭，Waffo 凭证与回调留待后续支付阶段。内部 D1 汇总统计可独立运行。
+首发候选用站点级 `FREE` 模式。已上线的主题、礼盒、拆礼效果和海报无需购买即可使用。正式 Worker 保持广告审批开关与支付演示开关关闭，Waffo 凭证与回调留待后续支付阶段。GA4 保持保留启用方案（开发与 staging 不加载真实 GA4，待生产域名和正式 Measurement ID 就位后按同意策略启用），同时保留内部 D1 汇总统计。
 
-在仓库根目录运行 `pnpm db:seed:staging:sql <获准的正式主机名> --free` 生成首发 SQL。该命令只输出 SQL。它为新站点写入 `FREE` 和关闭的广告策略，已存在的站点商业配置由版本化运营流程调整。用 `pnpm build` 及 `pnpm smoke:launch:local` 在本地隔离 D1 验证生成的免费首发配置。原始活动配置和日期见下文。
+在仓库根目录运行 `pnpm db:seed:production:sql <获准的正式主机名>`（等价于 `pnpm db:seed:staging:sql <获准的正式主机名> --free`）生成首发 SQL。该命令只输出 SQL。它为新站点写入 `FREE` 和关闭的广告策略，已存在的站点商业配置由版本化运营流程调整。用 `pnpm build`、`pnpm smoke:launch:local` 和 `pnpm deploy:production --dry-run` 在本地验证免费首发配置与生产双 Worker 打包。原始活动配置和日期见下文。
 
 免费首发验收按活动配置逐项检查主题、礼盒、关联动画和海报的价格和可用状态，并实际使用每种主题创建日历、赠送每种礼盒、读取海报数据。管理页不显示测试订单，支付下单和回调路径返回 404。
 
-正式发布需要明确公网主机名及生产授权。获得授权后，在独立的生产域名、两套 Worker 和 D1 上复查主域名映射、迁移、密钥和已批准的隐私与保留设置。上线后的冒烟覆盖创建、分享、收礼、解锁、恢复，以及公开页的 canonical 和 sitemap、私人页 noindex。
+正式发布需要明确公网主机名及生产授权。获得授权后，在独立的生产域名、两套 Worker（参考 `apps/api/wrangler.production.jsonc`、`apps/web/wrangler.production.jsonc`）和 D1（`festival-prod`）上补齐主域名映射、迁移、密钥（`RATE_LIMIT_HMAC_KEY` 及启用 Turnstile 时的 `TURNSTILE_SECRET_KEY`），并通过 `pnpm deploy:production --apply` 执行预检后依次部署 API 与 Web。定时清理默认以 `CLEANUP_MODE="dry-run"` 运行每日 UTC 03:00 Cron，确认首日脱敏日志无误后再切为 `"apply"`。上线后的冒烟覆盖创建、分享、收礼、解锁、恢复，以及公开页的 canonical 和 sitemap、私人页 noindex。
 
 ### 首发配置空库演练
 

@@ -1,0 +1,33 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "festival-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-20",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "logs": { "enabled": true, "invocation_logs": false } },
+  "vars": {
+    "APP_ENV": "production",
+    "ADS_APPROVED": false,
+    "ADS_CMP_READY": false,
+    // Keep GA4 enabled at the platform gate; scripts only load on eligible public pages
+    // after a real measurementId is configured in sites.config_json and the visitor consents.
+    "GA4_APPROVED": true,
+    // Flip to true after creating a Turnstile widget for the production domain and
+    // setting TURNSTILE_SITE_KEY + Wrangler secret TURNSTILE_SECRET_KEY.
+    "TURNSTILE_ENABLED": false,
+    // Start in dry-run to verify daily cleanup logs, then switch to "apply".
+    "CLEANUP_MODE": "dry-run",
+    "CLEANUP_RETENTION_DAYS": 365
+  },
+  "triggers": { "crons": ["0 3 * * *"] },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "festival-prod",
+      // Replace this placeholder with the approved production database ID.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "../../migrations"
+    }
+  ]
+}

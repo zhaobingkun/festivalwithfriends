@@ -6,7 +6,8 @@
   "workers_dev": false,
   "preview_urls": false,
   "observability": { "logs": { "enabled": true, "invocation_logs": false } },
-  "vars": { "APP_ENV": "staging" },
+  "vars": { "APP_ENV": "staging", "CLEANUP_MODE": "dry-run", "CLEANUP_RETENTION_DAYS": 365 },
+  "triggers": { "crons": ["0 3 * * *"] },
   "d1_databases": [
     {
       "binding": "DB",
