@@ -20,9 +20,9 @@
 
 正式发布需要明确公网主机名及生产授权。2026-12-06 获批正式上线 `https://festivalwithfriends.com`（联系邮箱 `support@festivalwithfriends.com`）：
 - D1：`festival-prod`（UUID `3bcbcf83-5806-4f76-bd17-f26e908adfc8`，区域 `WNAM`），已应用 `0000`–`0004` 迁移并导入免费首发 SQL（书签 `00000001-00000008-00005139-b69c54f4c9c4a9087cce05144d015b9c`）。
-- API Worker：`festival-api` 版本 `a113a677-4671-43f0-aa0b-35ac86490da7`（无公网路由，已注入 `RATE_LIMIT_HMAC_KEY`，每日 UTC 03:00 Cron 清理默认 `CLEANUP_MODE="dry-run"`、`CLEANUP_RETENTION_DAYS=365`）。
-- Web Worker：`festival-web` 版本 `216c2d05-7c22-4f6c-a2f1-ddb2e5c25289`（绑定自定义域名 `festivalwithfriends.com`，经私有 Service Binding 访问 `festival-api`）。
-- 公网冒烟已通过：10 个公开索引页、`robots.txt`/`sitemap.xml`、19 项免费能力、关闭广告与支付路由（404）、创建/送礼/锁定 403/海报/恢复/删除全链路与私密页 `noindex`。后续观察首日 Cron 脱敏日志无误后再将 `CLEANUP_MODE` 切换为 `"apply"`，按需接入 GA4 Measurement ID、Search Console、Email Routing 与 Turnstile。
+- API Worker：`festival-api` 版本 `57dfd221-f3ff-4e6e-8197-31ade901f41a`（无公网路由，已注入 `RATE_LIMIT_HMAC_KEY`，每日 UTC 03:00 Cron 清理默认 `CLEANUP_MODE="dry-run"`、`CLEANUP_RETENTION_DAYS=365`）。
+- Web Worker：`festival-web` 版本 `6b6d16d0-480c-4891-837e-6fc709d99076`（绑定自定义域名 `festivalwithfriends.com` 与 `www.festivalwithfriends.com`，经私有 Service Binding 访问 `festival-api`，`www` 以 HTTP 301 保留路径与查询参数跳转到根域）。
+- 公网冒烟已通过：10 个公开索引页、`robots.txt`/`sitemap.xml`、19 项免费能力、关闭广告与支付路由（404）、`www` 301 跳转、创建/送礼/锁定 403/海报/恢复/删除全链路与私密页 `noindex`；`support@festivalwithfriends.com` 邮箱转发已完成。后续观察首日 Cron 脱敏日志无误后再将 `CLEANUP_MODE` 切换为 `"apply"`，按需接入 GA4 Measurement ID、Search Console 与 Turnstile。
 
 ### 首发配置空库演练
 

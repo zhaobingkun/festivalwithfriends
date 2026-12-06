@@ -96,8 +96,15 @@ it("verifies production secrets, migrations, host registration, and monetization
         directory: ".open-next/assets", binding: "ASSETS", run_worker_first: true,
         html_handling: "none", not_found_handling: "none",
       },
-      vars: { APP_ENV: "production", SITE_HOSTS: { [host]: "new-year" } },
-      routes: [{ pattern: host, custom_domain: true }],
+      vars: {
+        APP_ENV: "production",
+        SITE_HOSTS: { [host]: "new-year" },
+        REDIRECT_HOSTS: { [`www.${host}`]: host },
+      },
+      routes: [
+        { pattern: host, custom_domain: true },
+        { pattern: `www.${host}`, custom_domain: true },
+      ],
       services: [{ binding: "API", service: api.name }],
     };
     await mkdir(join(sandbox, "node_modules/wrangler/bin"), { recursive: true });

@@ -1,5 +1,12 @@
 # 开发进度与沟通记录
 
+## 2026-12-06 www 301 规范域跳转上线与邮箱转发完成
+
+- 用户确认已在 Cloudflare Email Routing 配置 `support@festivalwithfriends.com` 转发，并要求配置 `www.festivalwithfriends.com` → `https://festivalwithfriends.com` 的 301 永久重定向。
+- 在 `apps/web/worker.ts` 新增 `REDIRECT_HOSTS` 规范主机 301/308 重定向支持（限定仅允许跳往 `SITE_HOSTS` 中已登记的规范主机，防开放重定向与循环），同步扩展 `scripts/deploy-production.mjs` 与 `tests/production-command.test.ts` 预检。
+- 为 `.wrangler/production/web.json` 绑定 `www.festivalwithfriends.com` 自定义域名并配置 `REDIRECT_HOSTS`，通过 `scripts/deploy-production.mjs --apply` 完成真实生产预检与部署：`festival-api` 版本 `57dfd221-f3ff-4e6e-8197-31ade901f41a`，`festival-web` 版本 `6b6d16d0-480c-4891-837e-6fc709d99076`。
+- 公网实测通过：`https://www.festivalwithfriends.com/` 与 `https://www.festivalwithfriends.com/new-year?from=www` 均返回 HTTP 301 并保留路径与查询参数指向 `https://festivalwithfriends.com`，根域名返回 200。
+
 ## 2026-12-06 生产正式上线（festivalwithfriends.com）
 
 - 用户确认 `festivalwithfriends.com` 已在当前 Cloudflare 账号托管，并授权创建独立生产资源与正式发布；联系邮箱为 `support@festivalwithfriends.com`。

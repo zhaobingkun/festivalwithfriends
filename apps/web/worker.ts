@@ -10,6 +10,7 @@ type WebEnv = {
   APP_ENV: string;
   LOCAL_PAYMENT_DEMO?: boolean;
   SITE_HOSTS?: SiteHosts;
+  REDIRECT_HOSTS?: Record<string, string>;
   API: { route(request: Request, trustedSite: TrustedSite): Promise<Response> };
 };
 
@@ -28,6 +29,21 @@ export default {
   async fetch(request, env, context) {
     const url = new URL(request.url);
     const allowedHosts = env.APP_ENV === "development" ? developmentHosts : env.SITE_HOSTS ?? {};
+    const requestHost = url.hostname.toLowerCase();
+    const redirectTarget = env.REDIRECT_HOSTS && Object.hasOwn(env.REDIRECT_HOSTS, requestHost)
+      ? env.REDIRECT_HOSTS[requestHost]?.toLowerCase() : undefined;
+    if (redirectTarget && redirectTarget !== requestHost && Object.hasOwn(allowedHosts, redirectTarget)) {
+      const destination = new URL(url.pathname + url.search, `https://${redirectTarget}`);
+      return new Response(null, {
+        status: request.method === "GET" || request.method === "HEAD" ? 301 : 308,
+        headers: {
+          Location: destination.href,
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "public, max-age=3600",
+          ...(url.protocol === "https:" ? { "Strict-Transport-Security": "max-age=300" } : {}),
+        },
+      });
+    }
     const site = resolveSite(url, allowedHosts);
     if (!site) {
       return new Response("Not Found", { status: 404, headers: protectedHeaders });

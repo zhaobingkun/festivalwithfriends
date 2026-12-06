@@ -83,14 +83,21 @@ if (web.name === api.name || databases.length !== 1 || db.binding !== "DB" ||
 if (values.apply) {
   const accountId = api.account_id;
   const hostMappings = Object.entries(web.vars.SITE_HOSTS ?? {});
+  const redirectMappings = Object.entries(web.vars.REDIRECT_HOSTS ?? {});
+  const knownHosts = new Set([
+    ...hostMappings.map(([host]) => host),
+    ...redirectMappings.map(([host]) => host),
+  ]);
   const webRoutes = [...(web.routes ?? []), ...(web.route ? [web.route] : [])];
   const unexpectedRoute = webRoutes.some((route) => {
     const pattern = typeof route === "string" ? route : route.pattern;
     const hostname = pattern?.replace(/\/\*$/, "");
-    return !hostMappings.some(([host]) => host === hostname);
+    return !knownHosts.has(hostname);
   });
-  const invalidHost = hostMappings.some(([host]) => !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host) || isNonPublicHost(host));
-  if ((api.routes?.length ?? 0) > 0 || api.route || webRoutes.length === 0 || unexpectedRoute || invalidHost ||
+  const invalidHost = [...knownHosts].some((host) => !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host) || isNonPublicHost(host));
+  const invalidRedirect = redirectMappings.some(([source, target]) =>
+    source === target || !hostMappings.some(([host]) => host === target) || hostMappings.some(([host]) => host === source));
+  if ((api.routes?.length ?? 0) > 0 || api.route || webRoutes.length === 0 || unexpectedRoute || invalidHost || invalidRedirect ||
       !/^[a-f0-9]{32}$/.test(accountId ?? "") || accountId !== web.account_id ||
       (process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_ACCOUNT_ID !== accountId) ||
       !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(db.database_id ?? "") ||
