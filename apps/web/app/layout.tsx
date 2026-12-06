@@ -20,9 +20,11 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   const requestHeaders = await headers();
   const pathname = requestHeaders.get("x-festival-pathname") ?? "";
   const nonce = requestHeaders.get("x-nonce") ?? undefined;
-  const gtmId = publicTagPages.has(pathname)
-    ? (await getPublication().catch(() => undefined))?.gtmContainerId
+  const publication = publicTagPages.has(pathname)
+    ? await getPublication().catch(() => undefined)
     : undefined;
+  const gtmId = publication?.gtmContainerId;
+  const pvuvSiteId = publication?.pvuvSiteId;
   return (
     <html lang="en">
       <head>
@@ -30,6 +32,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           <script nonce={nonce} async src={`https://www.googletagmanager.com/gtm.js?id=${gtmId}`} />
           <script nonce={nonce} dangerouslySetInnerHTML={{ __html: gtmBootstrap }} />
         </>}
+        {pvuvSiteId && <script nonce={nonce} defer src="https://www.pvuv.ai/f.js" data-site={pvuvSiteId} data-api="https://in.pvuv.ai" />}
       </head>
       <body>
         <a className="skip-link" href="#main-content">Skip to content</a>

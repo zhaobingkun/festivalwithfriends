@@ -1,5 +1,11 @@
 # 开发进度与沟通记录
 
+## 2026-12-06 接入 pvuv.ai 统计脚本（仅公开页）
+
+- 按用户要求将 `pvuv.ai` 统计脚本（`data-site="tYYmgQCZ"`、`data-api="https://in.pvuv.ai"`）以配置化字段 `pvuvSiteId` 接入 `apps/api/src/routes/publication.ts`、`apps/web/lib/publication.tsx`、`apps/web/app/layout.tsx` 及 `scripts/seed-local.mjs`，并在 `apps/web/response-security.ts` 放行公开页 `https://www.pvuv.ai` 与 `https://in.pvuv.ai`。
+- 保持私密安全红线：仅全部 10 个公开信息页加载带逐请求 CSP `nonce` 的脚本，`/create`、`/c/*`、`/manage/*`、`/recover` 严格不加载任何第三方统计脚本；开发与 staging 环境不发真实请求。
+- 本地验证通过（`lint`、`typecheck`、`tests/production-command.test.ts`、`build`、生产 dry-run）。已更新生产 D1 `sites.config_json` 并通过 `scripts/deploy-production.mjs --apply` 完成部署：`festival-api` 版本 `f5d12fd2-f4b4-4248-88c2-39bd980e0680`，`festival-web` 版本 `dd8e2d5d-270e-43f7-8249-2ba282439ef8`。公网实测通过。
+
 ## 2026-12-06 品牌名统一、GTM 接入与只读日统计脚本
 
 - 结合用户分享的 SEO / 流量诊断报告及后续指令，完成三项上线优化：

@@ -13,6 +13,7 @@ type Publication = {
   contactEmail?: string;
   googleSiteVerification?: string;
   gtmContainerId?: string;
+  pvuvSiteId?: string;
   measurementId?: string;
 };
 

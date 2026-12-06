@@ -14,6 +14,7 @@ const adsOrigins = [
 const analyticsOrigins = [
   "https://www.googletagmanager.com", "https://*.googletagmanager.com",
   "https://*.google-analytics.com", "https://*.analytics.google.com",
+  "https://www.pvuv.ai", "https://in.pvuv.ai",
 ];
 const turnstile = "https://challenges.cloudflare.com";
 

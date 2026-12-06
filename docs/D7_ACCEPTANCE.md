@@ -20,9 +20,9 @@
 
 正式发布需要明确公网主机名及生产授权。2026-12-06 获批正式上线 `https://festivalwithfriends.com`（联系邮箱 `support@festivalwithfriends.com`）：
 - D1：`festival-prod`（UUID `3bcbcf83-5806-4f76-bd17-f26e908adfc8`，区域 `WNAM`），已应用 `0000`–`0004` 迁移并导入免费首发 SQL（书签 `00000001-00000008-00005139-b69c54f4c9c4a9087cce05144d015b9c`）。
-- API Worker：`festival-api` 版本 `8c718ce9-7927-4ce7-ab6a-2b3babc3c079`（无公网路由，已注入 `RATE_LIMIT_HMAC_KEY`，每日 UTC 03:00 Cron 清理默认 `CLEANUP_MODE="dry-run"`、`CLEANUP_RETENTION_DAYS=365`）。
-- Web Worker：`festival-web` 版本 `67d9d2fb-dc0c-4004-a1a8-ec017457b532`（绑定自定义域名 `festivalwithfriends.com` 与 `www.festivalwithfriends.com`，经私有 Service Binding 访问 `festival-api`，`www` 以 HTTP 301 保留路径与查询参数跳转到根域）。
-- 公网冒烟已通过：10 个公开索引页、`robots.txt`/`sitemap.xml`、`og:site_name` 与 JSON-LD 品牌统一为 `Festival With Friends`、公开页 `<head>` 带逐请求 CSP `nonce` 加载 `GTM-TKWSKKHM` 且私密页严格隔离、19 项免费能力、关闭广告与支付路由（404）、`www` 301 跳转、创建/送礼/锁定 403/海报/恢复/删除全链路与私密页 `noindex`；`support@festivalwithfriends.com` 邮箱转发已完成，只读生产转化统计（`pnpm stats:production`）可用。后续观察首日 Cron 脱敏日志无误后再将 `CLEANUP_MODE` 切换为 `"apply"`，按需接入 Search Console 与 Turnstile。
+- API Worker：`festival-api` 版本 `f5d12fd2-f4b4-4248-88c2-39bd980e0680`（无公网路由，已注入 `RATE_LIMIT_HMAC_KEY`，每日 UTC 03:00 Cron 清理默认 `CLEANUP_MODE="dry-run"`、`CLEANUP_RETENTION_DAYS=365`）。
+- Web Worker：`festival-web` 版本 `dd8e2d5d-270e-43f7-8249-2ba282439ef8`（绑定自定义域名 `festivalwithfriends.com` 与 `www.festivalwithfriends.com`，经私有 Service Binding 访问 `festival-api`，`www` 以 HTTP 301 保留路径与查询参数跳转到根域）。
+- 公网冒烟已通过：10 个公开索引页、`robots.txt`/`sitemap.xml`、`og:site_name` 与 JSON-LD 品牌统一为 `Festival With Friends`、公开页 `<head>` 带逐请求 CSP `nonce` 加载 `GTM-TKWSKKHM` 与 `pvuv.ai`（`tYYmgQCZ`）且私密页严格隔离、19 项免费能力、关闭广告与支付路由（404）、`www` 301 跳转、创建/送礼/锁定 403/海报/恢复/删除全链路与私密页 `noindex`；`support@festivalwithfriends.com` 邮箱转发已完成，只读生产转化统计（`pnpm stats:production`）可用。后续观察首日 Cron 脱敏日志无误后再将 `CLEANUP_MODE` 切换为 `"apply"`，按需接入 Search Console 与 Turnstile。
 
 ### 首发配置空库演练
 
