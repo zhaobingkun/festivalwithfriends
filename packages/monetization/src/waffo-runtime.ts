@@ -53,8 +53,13 @@ function toBase64(bytes: Uint8Array): string {
 function pemToDer(pem: string, label: "PUBLIC KEY" | "PRIVATE KEY"): Uint8Array {
   const normalized = normalizePem(pem);
   const match = normalized.match(new RegExp(`^-----BEGIN ${label}-----([\\s\\S]+?)-----END ${label}-----$`));
-  if (!match) throw new Error(`Invalid PEM ${label}.`);
-  return fromBase64(match[1]);
+  if (match) return fromBase64(match[1]);
+  // Also accept raw Base64 DER strings copied directly from the Waffo Pancake Dashboard.
+  const compact = normalized.replace(/\s+/g, "");
+  if (/^[A-Za-z0-9+/]{64,}={0,2}$/.test(compact) && !normalized.includes("-----BEGIN ")) {
+    return fromBase64(compact);
+  }
+  throw new Error(`Invalid PEM ${label}.`);
 }
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {

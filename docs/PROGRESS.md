@@ -1,5 +1,19 @@
 # 开发进度与沟通记录
 
+## 2026-12-07 Waffo Pancake Test Mode 真实沙箱建店与签名结账联调（阶段 2）
+
+- 经用户登录 Waffo Pancake 控制台并确认，在商户账号 `MER_2tFm1FztgFa4UiZVt2QFUB` 下为 **Festival With Friends** 新建了独立隔离店铺，避免与既有线上项目 `AI SVG & GIF Generator` 混用账单、商品与 Webhook：
+  - **独立测试店铺**：`Festival With Friends`（Store ID `STO_5X0W6lozgvvtloLfHElKHh`，Slug `festival-with-friends-n8u7dtcv`，`prodEnabled: false`，未提交生产商业资质审核）。
+  - **测试一次性商品**：`Winter Silver Theme`（Product ID `PROD_0Ksm33UDkwzLZNWAltSuIn`，\$2.99 USD，Active）。
+  - **测试模式密钥**：新建托管测试密钥 `test_festival_with_friends`，与新店铺 Test Mode Webhook 公钥及店铺/商品标识一并写入本机 Git 忽略的 `.wrangler/waffo-test.env`（权限 `0600`，私钥未输出至日志或文档）。
+- 真实 `https://api.waffo.ai` 联调验证通过：
+  - 使用 Web Crypto 版 `signWaffoMerchantRequest` 发起签名 GraphQL 查询 `store(id: "STO_5X0W6lozgvvtloLfHElKHh")` 返回 HTTP 200，确认 `prodEnabled: false`、商品 ID 与 \$2.99 USD 标价完全匹配。
+  - 使用运行时函数 `createWaffoCheckoutSession` 真实调用 `POST /v1/actions/checkout/create-session` 成功创建 Test Mode 结账会话（订单 UUID `5acff980-2e00-49a7-80a9-ac4927630b26`，会话 `cs_71b68ea0-fb60-0396-3cdf-65ef7754ebb9`），返回的 `https://pancake.waffo.ai/store/festival-with-friends-n8u7dtcv/checkout/...` 一次性通过托管域名白名单校验。
+- 顺手增强 `packages/monetization/src/waffo-runtime.ts` 的 `pemToDer`，兼容 Waffo 控制台直接复制的纯 Base64 SPKI 公钥（无需手动补齐 `BEGIN/END PUBLIC KEY` 头尾），并补充单测。
+- 下一步（如需在 staging/线上验证真实 Webhook 自动到账并上线小批量付费项目）：
+  1. 部署测试环境（或确认公网 Webhook 接收地址）并在新店铺 Test Mode `设置 -> Webhooks` 中登记 `POST /api/v1/payments/webhook`，用测试卡完成一次支付验收自动解锁与退款撤销。
+  2. 阶段 3：更新 `/terms`、`/privacy`、`/faq` 中的付费/退款/恢复凭证丢失规则，确定首批小批量付费主题列表与定价，再为 `STO_5X0W6lozgvvtloLfHElKHh` 提交商业资质审核并在明确授权后开启生产支付。
+
 ## 2026-12-07 Waffo Pancake 运行时支付接入与小批量商品运营（阶段 1）
 
 - 用户确认推进分阶段 Waffo Pancake 支付接入，目标支持后续小批量上线付费项目；当前生产站点 `https://festivalwithfriends.com` 保持全站 `FREE` 模式且默认关闭支付入口（未变更任何线上生产资源）。

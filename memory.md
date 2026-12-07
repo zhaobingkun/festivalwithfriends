@@ -93,3 +93,7 @@
 - **纯 Web Crypto 运行时适配器**：`apps/api` 未开启 `nodejs_compat`，Waffo 商户 RSA-SHA256 签名与 Webhook 验签必须使用 `crypto.subtle`（PKCS#8 私钥 + SPKI 公钥），并规范化环境变量中可能出现的转义 `\\n`。
 - **无 JS 原生表单 Server Action 跨源跳转与 CSP**：在 `/manage/[slug]` 提交 Server Action 后 `redirect()` 跳转至 Waffo 托管收银台时，浏览器会校验 CSP `form-action` 与同源 `Referrer-Policy`；仅在 `PAYMENTS_ENABLED=true` 且路径匹配 `/manage/[slug]` 时将 `form-action` 放行到官方托管域（`https://pancake.waffo.ai`、`https://checkout.waffo.ai`）并设置 `Referrer-Policy: same-origin`，公共页和私密页默认策略保持不变。
 - **待支付订单过期释放**：`orders_current_feature` 部分唯一索引限制同一日历同一功能同时只能有一条 `pending`/`paid` 订单；对 Waffo 订单需在创建新会话前释放已过期（如超期 60s）的未支付 `pending` 订单，并在上游 `create-session` 失败时立即回滚为 `cancelled`，防止用户被永久锁死。
+- **Waffo Pancake 控制台实测细节**：
+  - Waffo 控制台 Webhooks 页展示的公钥为纯 Base64 SPKI 字符串（不带 `-----BEGIN PUBLIC KEY-----` 头尾），`waffo-runtime.ts` 已兼容纯 Base64 与标准 PEM 两种格式。
+  - 新建且未开启公开 storefront 的测试店铺，`X-Store-Slug` 匿名 GraphQL `query { store { ... } }` 会返回 `{"data":{"store":null}}`，但使用商户 RSA-SHA256 签名请求（`X-Merchant-Id` + `X-Timestamp` + `X-Signature`）查询 `store(id: $storeId)` 及调用 `/v1/actions/checkout/create-session` 均正常返回 200 并签发 `https://pancake.waffo.ai/store/<slug>/checkout/<sessionId>`。
+  - 本项目在用户 Waffo 商户下使用独立隔离店铺 `Festival With Friends`（`STO_5X0W6lozgvvtloLfHElKHh`，`festival-with-friends-n8u7dtcv`），与既有线上店铺 `AI SVG & GIF Generator` 完全隔离。

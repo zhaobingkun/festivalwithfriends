@@ -216,7 +216,10 @@ describe("Waffo Pancake runtime payments", () => {
     const webhook = signWebhookPayload({ ok: true }, now);
     const raw = new TextEncoder().encode(webhook.body);
     const escapedPublicPem = webhookKeys.publicKey.replace(/\n/g, "\\n");
+    const rawBase64Public = webhookKeys.publicKey
+      .replace(/-----BEGIN PUBLIC KEY-----|-----END PUBLIC KEY-----|\s+/g, "");
     expect(await verifyWaffoWebhookSignature(raw, webhook.headers["X-Waffo-Signature"], escapedPublicPem, now)).toBe(true);
+    expect(await verifyWaffoWebhookSignature(raw, webhook.headers["X-Waffo-Signature"], rawBase64Public, now)).toBe(true);
     expect(await verifyWaffoWebhookSignature(new TextEncoder().encode(`${webhook.body} `), webhook.headers["X-Waffo-Signature"], webhookKeys.publicKey, now)).toBe(false);
     expect(await verifyWaffoWebhookSignature(raw, webhook.headers["X-Waffo-Signature"], webhookKeys.publicKey, now + 46 * 60_000)).toBe(false);
     expect(await verifyWaffoWebhookSignature(raw, webhook.headers["X-Waffo-Signature"], webhookKeys.publicKey, now - 61_000)).toBe(false);
