@@ -109,17 +109,26 @@ test.describe("local production publication settings", () => {
       }
       if (path === "/contact") {
         await expect(page.getByRole("link", { name: "help@festival.test" })).toHaveAttribute("href", "mailto:help@festival.test");
+        await expect(page.locator('main a[href="/terms#refunds"]')).toHaveCount(1);
       }
       if (path === "/privacy") {
         await expect(page.locator("main")).toContainText("365 days");
         await expect(page.locator("main")).toContainText("13 and older");
+        await expect(page.locator("main")).toContainText("Waffo Pancake");
+        await expect(page.locator("main")).toContainText("never sent to the payment provider");
       }
       if (path === "/terms") {
         await expect(page.locator("main")).toContainText("365 days");
         await expect(page.locator("main")).toContainText("at least 13");
+        await expect(page.locator("main")).toContainText("Waffo Pancake");
+        await expect(page.locator("main")).toContainText("one-time payment");
+        await expect(page.locator("main")).toContainText("14 days");
+        await expect(page.locator("main")).toContainText("5 business days");
       }
       if (path === "/faq") {
         await expect(page.locator("main")).toContainText("365 days");
+        await expect(page.locator("main")).toContainText("Waffo Pancake");
+        await expect(page.locator('main a[href="/terms#refunds"]')).toHaveCount(1);
       }
       const footerCredit = page.locator("footer").getByRole("link", { name: "Advent With Friends" });
       await expect(footerCredit).toHaveAttribute("href", "https://adventwithfriends.com/");

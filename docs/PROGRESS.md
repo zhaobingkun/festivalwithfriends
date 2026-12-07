@@ -1,5 +1,14 @@
 # 开发进度与沟通记录
 
+## 2026-12-07 补齐阶段 3 付费、退款与支付隐私条款文案
+
+- 按用户要求补齐面向 Waffo Pancake 商户商业资质审核与用户透明披露的站内合规条款（保持当前全站免费态不受影响、无新增客户端 JS）：
+  1. **`/terms`（`apps/web/app/terms/page.tsx`）**：新增 `#purchases` 与 `#refunds` 区块，明确核心功能免费、可选付费项目为单次买断（无订阅/无自动续费）、结账/税费/收据由 **Waffo Pancake** 作为 Merchant of Record 处理、权益绑定对应日历及恢复链接、改价仅影响新订单，以及 14 天内可申请全额退款情形（重复扣款、未到账、技术故障及法定消费者权利）、5 个工作日内审核、退款/争议后撤销付费主题权益但保留朋友们已送出的祝福。
+  2. **`/privacy`（`apps/web/app/privacy/page.tsx`）**：新增 `#payments` 区块并扩展数据保留说明，明确仅向 Waffo 发送创建结账会话所需的最小商品与价格快照（祝福正文、私密备注、会话 Cookie 与私密恢复链接绝不发送给支付商），站内不收集/不存储完整卡号，且订单收据与支付审计记录可独立于已删除日历内容按税务、防欺诈与争议合规需要保留。
+  3. **`/faq`（`apps/web/app/faq/page.tsx`）**：新增 3 条覆盖一次性付费/无订阅、14 天退款流程与更换浏览器/遗失恢复链接后权益规则的问答（同步写入 `FAQPage` JSON-LD）并增加 `/terms#refunds` 链接。
+  4. **`/contact`（`apps/web/app/contact/page.tsx`）**：补齐账单与退款联系说明，提示附带 Waffo 订单号与公开日历链接、切勿发送私密恢复链接，并链接至 `/terms#refunds`。
+- 扩展 `tests/e2e/publication.spec.ts` 校验上述条款关键字与 `/terms#refunds` 站内互链。`pnpm lint`、`pnpm typecheck`、`pnpm build` 与 `tests/e2e/publication.spec.ts` 全部通过（未触碰生产部署，待用户确认后随需发布至 `festivalwithfriends.com`）。
+
 ## 2026-12-07 Waffo Pancake Test Mode 真实沙箱建店与签名结账联调（阶段 2）
 
 - 经用户登录 Waffo Pancake 控制台并确认，在商户账号 `MER_2tFm1FztgFa4UiZVt2QFUB` 下为 **Festival With Friends** 新建了独立隔离店铺，避免与既有线上项目 `AI SVG & GIF Generator` 混用账单、商品与 Webhook：
