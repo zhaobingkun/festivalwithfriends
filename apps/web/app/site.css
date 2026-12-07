@@ -379,3 +379,15 @@ input:user-invalid, textarea:user-invalid { border-color: #ffaaad; }
 
 .turnstile-check { display: grid; justify-items: start; gap: .45rem; }
 .turnstile-check > div { min-height: 140px; }
+
+.guide-video { margin: 1.75rem 0 1rem; max-width: 54rem; }
+.guide-video--compact { margin: 2rem 0 .85rem; max-width: 48rem; }
+.guide-video-frame {
+  border: 1px solid #4d5374; border-radius: .95rem; overflow: hidden;
+  background: #080d20; box-shadow: 0 20px 52px #02041178;
+}
+.guide-video video {
+  display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #080d20;
+}
+.guide-video figcaption { margin-top: .72rem; color: var(--muted); font-size: .9rem; line-height: 1.55; }
+.guide-video figcaption strong { color: var(--paper); font-weight: 680; }

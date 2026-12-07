@@ -1,5 +1,15 @@
 # 开发进度与沟通记录
 
+## 2026-12-07 录制并上线使用帮助视频
+
+- 按用户确认（方案 A），新增全自动演示视频录制与编码脚本 `scripts/record-guide-video.mjs`（`pnpm video:record`）及 macOS 原生 H.264 编码脚本 `scripts/encode-mp4.swift`，在隔离本地 workerd 上使用本机 Chrome CDP 无损录帧，生成 27.4 秒全流程操作视频：
+  - `apps/web/public/video/how-it-works.mp4`（1,734 KB / 1280×720 / 24fps / H.264 Main Profile / `faststart`）
+  - `apps/web/public/video/how-it-works-poster.jpg`（99 KB 封面图）
+  - `apps/web/public/video/how-it-works.en.vtt`（6 条精确时间轴英文字幕）
+- 新增无客户端 JS 开销的 `apps/web/components/guide-video.tsx` 组件（原生 `<video controls playsInline preload="none">`、显式 `16:9` 尺寸与英文字幕 `<track>`），集成至 `/how-it-works`（附带 `VideoObject` JSON-LD）与首页 “How it works” 区块，并更新 `apps/web/app/site.css` 响应式样式与 `tests/e2e/publication.spec.ts` 校验。
+- 本地验证通过：`pnpm lint`、`pnpm typecheck`、`pnpm build`、生产 dry-run、**21 / 21 Playwright E2E（`--retries=0`）**。
+- 生产部署：`festival-api` 版本 `1c1a9289-13c6-4867-9a64-9b1c31fc6bcc`，`festival-web` 版本 `5cb9d9f4-d531-4efb-8f46-fac36bf9eac6`（45 份干净静态资产）。公网实测 `/`、`/how-it-works` 渲染视频组件与 `VideoObject` JSON-LD，`/video/how-it-works.mp4`（`video/mp4`）、封面图及 `.vtt` 字幕均返回 200。
+
 ## 2026-12-06 接入 pvuv.ai 统计脚本（仅公开页）
 
 - 按用户要求将 `pvuv.ai` 统计脚本（`data-site="tYYmgQCZ"`、`data-api="https://in.pvuv.ai"`）以配置化字段 `pvuvSiteId` 接入 `apps/api/src/routes/publication.ts`、`apps/web/lib/publication.tsx`、`apps/web/app/layout.tsx` 及 `scripts/seed-local.mjs`，并在 `apps/web/response-security.ts` 放行公开页 `https://www.pvuv.ai` 与 `https://in.pvuv.ai`。

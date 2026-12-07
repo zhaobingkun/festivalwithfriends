@@ -1,4 +1,5 @@
 import { CalendarBoard } from "../components/calendar-board";
+import { GuideVideo } from "../components/guide-video";
 import { PublicServices } from "../components/public-services";
 import { ThemeCards } from "../components/theme-cards";
 import { formatDate, sampleSlots } from "../lib/catalog";
@@ -60,6 +61,7 @@ export default async function HomePage() {
         <ol className="steps-grid">
           {steps.map(([title, description]) => <li key={title}><h3>{title}</h3><p>{description}</p></li>)}
         </ol>
+        <GuideVideo compact id="home-video-guide" heading="Watch the 27-second walkthrough" />
         <a className="text-link" href="/how-it-works">Read the full guide</a>
       </section>
 

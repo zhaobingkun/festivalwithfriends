@@ -84,3 +84,4 @@
 
 - 在只读或无法访问默认 pnpm store 路径的环境中运行 `pnpm` 11 脚本时，设置 `pnpm_config_verify_deps_before_run=false` 可避免触发交互式重新安装 `node_modules`。
 - 本机运行 Playwright E2E 时，若存在系统代理环境变量可能干扰 `127.0.0.1` 的 `webServer` 就绪探测，清空代理变量（或设 `NO_PROXY=127.0.0.1,localhost`）并按需指定 `PLAYWRIGHT_CHROMIUM_EXECUTABLE="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"` 即可稳定运行。
+- 使用 macOS `AVAssetWriter` 并开启 `shouldOptimizeForNetworkUse = true` 编码 MP4 时，系统会在输出文件同目录生成 `.sb-*` 临时目录。编码脚本必须先将 MP4 写入临时目录再复制到 `apps/web/public/video/`，避免把临时文件带入构建产物或 Git。

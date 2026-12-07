@@ -23,6 +23,9 @@ test("ships crawlable content and one site's public canonical URLs without index
   expect(home).toContain('href="/new-year"');
   expect(home).toContain('application/ld+json');
   expect((await request.get("/art/social-card.jpg")).ok()).toBe(true);
+  for (const media of ["/video/how-it-works.mp4", "/video/how-it-works-poster.jpg", "/video/how-it-works.en.vtt"]) {
+    expect((await request.get(media)).ok(), media).toBe(true);
+  }
   const robots = await (await request.get("/robots.txt")).text();
   expect(robots).toContain("Sitemap: https://new-year.festival.test/sitemap.xml");
   expect(robots).not.toContain("Disallow");
@@ -98,6 +101,11 @@ test.describe("local production publication settings", () => {
         const credit = page.locator("main").getByRole("link", { name: "Advent With Friends" });
         await expect(credit).toHaveAttribute("href", "https://adventwithfriends.com/");
         await expect(credit).toHaveAttribute("rel", "noopener noreferrer");
+      }
+      if (path === "/" || path === "/how-it-works") {
+        await expect(page.locator('main video[poster="/video/how-it-works-poster.jpg"]')).toHaveCount(1);
+        await expect(page.locator('main video source[src="/video/how-it-works.mp4"]')).toHaveCount(1);
+        await expect(page.locator('main video track[src="/video/how-it-works.en.vtt"]')).toHaveCount(1);
       }
       if (path === "/contact") {
         await expect(page.getByRole("link", { name: "help@festival.test" })).toHaveAttribute("href", "mailto:help@festival.test");

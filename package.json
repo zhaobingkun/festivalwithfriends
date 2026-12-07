@@ -36,7 +36,8 @@
     "smoke:launch:local": "node scripts/launch-local.mjs",
     "smoke:staging": "node scripts/smoke-staging.mjs",
     "stats:local": "node scripts/stats-report.mjs",
-    "stats:production": "node scripts/stats-report.mjs --remote --config .wrangler/production/api.json"
+    "stats:production": "node scripts/stats-report.mjs --remote --config .wrangler/production/api.json",
+    "video:record": "node scripts/record-guide-video.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",
