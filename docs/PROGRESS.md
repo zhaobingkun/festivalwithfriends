@@ -12,6 +12,7 @@
   - 对生产 D1 `festival-prod`（`3bcbcf83-5806-4f76-bd17-f26e908adfc8`）应用前向兼容迁移 `0005_waffo_payments.sql`（7.18 ms）。
   - 通过 `scripts/deploy-production.mjs --apply` 完成预检与发布：`festival-api` 版本 `7ed69110-0309-4039-8dc6-ee06ee492be7`（49 ms 启动），`festival-web` 版本 `803a0911-b9fb-4b13-a83a-f391b1f8b13a`（137 ms 启动）。
   - 公网实测 `https://festivalwithfriends.com` 通过：`/terms`（`#purchases` / `#refunds` / Waffo Pancake / 14 天 / 5 个工作日）、`/privacy`（`#payments` / 最小化共享 / 不存卡号）、`/faq`（含 `FAQPage` JSON-LD 与 `/terms#refunds`）、`/contact` 均返回 200 并呈现完整条款；19 项功能全部免费可用，`POST /api/v1/orders` 与 `POST /api/v1/payments/webhook` 保持 404。
+- **Waffo Pancake 独立店铺验证与审核提交**：已在 `Festival With Friends` 店铺（`STO_5X0W6lozgvvtloLfHElKHh`）完成客服邮箱 `support@festivalwithfriends.com` 与官网域名 `https://festivalwithfriends.com` 双验证绑定，填妥商业资质资料（`软件 / SaaS`、产品与退款/隐私条款说明），并由用户本人确认费率（3.9% + \$0.50）与 5 项合规声明后完成商业资质提交，等待 Waffo 审核结果。
 
 ## 2026-12-07 Waffo Pancake Test Mode 真实沙箱建店与签名结账联调（阶段 2）
 
