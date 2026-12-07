@@ -7,7 +7,11 @@
   2. **`/privacy`（`apps/web/app/privacy/page.tsx`）**：新增 `#payments` 区块并扩展数据保留说明，明确仅向 Waffo 发送创建结账会话所需的最小商品与价格快照（祝福正文、私密备注、会话 Cookie 与私密恢复链接绝不发送给支付商），站内不收集/不存储完整卡号，且订单收据与支付审计记录可独立于已删除日历内容按税务、防欺诈与争议合规需要保留。
   3. **`/faq`（`apps/web/app/faq/page.tsx`）**：新增 3 条覆盖一次性付费/无订阅、14 天退款流程与更换浏览器/遗失恢复链接后权益规则的问答（同步写入 `FAQPage` JSON-LD）并增加 `/terms#refunds` 链接。
   4. **`/contact`（`apps/web/app/contact/page.tsx`）**：补齐账单与退款联系说明，提示附带 Waffo 订单号与公开日历链接、切勿发送私密恢复链接，并链接至 `/terms#refunds`。
-- 扩展 `tests/e2e/publication.spec.ts` 校验上述条款关键字与 `/terms#refunds` 站内互链。`pnpm lint`、`pnpm typecheck`、`pnpm build` 与 `tests/e2e/publication.spec.ts` 全部通过（未触碰生产部署，待用户确认后随需发布至 `festivalwithfriends.com`）。
+- 扩展 `tests/e2e/publication.spec.ts` 校验上述条款关键字与 `/terms#refunds` 站内互链。`pnpm lint`、`pnpm typecheck`、`pnpm build` 与 `tests/e2e/publication.spec.ts` 全部通过。
+- 经用户确认后执行生产发布（保持全站 `FREE` 模式、`PAYMENTS_ENABLED` 关闭）：
+  - 对生产 D1 `festival-prod`（`3bcbcf83-5806-4f76-bd17-f26e908adfc8`）应用前向兼容迁移 `0005_waffo_payments.sql`（7.18 ms）。
+  - 通过 `scripts/deploy-production.mjs --apply` 完成预检与发布：`festival-api` 版本 `7ed69110-0309-4039-8dc6-ee06ee492be7`（49 ms 启动），`festival-web` 版本 `803a0911-b9fb-4b13-a83a-f391b1f8b13a`（137 ms 启动）。
+  - 公网实测 `https://festivalwithfriends.com` 通过：`/terms`（`#purchases` / `#refunds` / Waffo Pancake / 14 天 / 5 个工作日）、`/privacy`（`#payments` / 最小化共享 / 不存卡号）、`/faq`（含 `FAQPage` JSON-LD 与 `/terms#refunds`）、`/contact` 均返回 200 并呈现完整条款；19 项功能全部免费可用，`POST /api/v1/orders` 与 `POST /api/v1/payments/webhook` 保持 404。
 
 ## 2026-12-07 Waffo Pancake Test Mode 真实沙箱建店与签名结账联调（阶段 2）
 
