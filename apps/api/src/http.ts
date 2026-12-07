@@ -9,6 +9,14 @@ export type ApiBindings = {
   RATE_LIMIT_HMAC_KEY?: string;
   ALLOW_TEST_PAYMENTS?: boolean;
   LOCAL_PAYMENT_WEBHOOK_SECRET?: string;
+  PAYMENTS_ENABLED?: boolean;
+  WAFFO_MODE?: "test" | "live";
+  WAFFO_STORE_SLUG?: string;
+  WAFFO_STORE_ID?: string;
+  WAFFO_MERCHANT_ID?: string;
+  WAFFO_MERCHANT_PRIVATE_KEY?: string;
+  WAFFO_WEBHOOK_PUBLIC_KEY?: string;
+  WAFFO_API_ORIGIN?: string;
   ADS_APPROVED?: boolean;
   ADS_CMP_READY?: boolean;
   GA4_APPROVED?: boolean;

@@ -29,5 +29,10 @@ export default defineConfig({
     url: "http://127.0.0.1:8792",
     reuseExistingServer: false,
     timeout: 60_000,
+  }, {
+    command: "node tests/helpers/start-web.mjs 8793 --mock-waffo",
+    url: "http://127.0.0.1:8793",
+    reuseExistingServer: false,
+    timeout: 60_000,
   }],
 });

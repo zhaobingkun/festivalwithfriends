@@ -48,12 +48,33 @@ export type PublicCalendar = {
   slots: Slot[];
 };
 
+export type PaymentOffer = {
+  theme: string;
+  name: string;
+  description?: string;
+  priceMinor: number;
+  currency: string;
+};
+
+export type PaymentOrder = {
+  id: string;
+  featureKey: string;
+  themeName: string;
+  priceMinor: number;
+  chargedMinor: number | null;
+  currency: string;
+  status: string;
+  checkoutUrl?: string;
+  checkoutExpiresAt?: number;
+};
+
 export type OwnerCalendar = {
   calendar: Omit<PublicCalendar, "slots"> & { description: string; timezone: string; allowAnonymous: boolean };
   themes: Theme[];
   slots: OwnerSlot[];
   testOffers?: { theme: string; name: string; priceMinor: number; currency: string }[];
   testOrders?: { id: string; featureKey: string; priceMinor: number; currency: string; status: string }[];
+  payments?: { mode: "test" | "live"; offers: PaymentOffer[]; orders: PaymentOrder[] };
 };
 
 export type OwnerSlot = Slot & {

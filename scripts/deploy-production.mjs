@@ -19,6 +19,9 @@ const apiPath = resolve(values["api-config"]);
 const webPath = resolve(values["web-config"]);
 const wrangler = resolve("node_modules/wrangler/bin/wrangler.js");
 const turnstileKey = /^[a-zA-Z0-9_-]{10,120}$/;
+const waffoStoreSlug = /^[a-zA-Z0-9][a-zA-Z0-9-]{0,127}$/;
+const waffoStoreId = /^STO_[A-Za-z0-9]{1,120}$/;
+const waffoMerchantId = /^MER_[A-Za-z0-9]{1,120}$/;
 
 function isNonPublicHost(hostname) {
   return hostname === "localhost" || hostname === "127.0.0.1" ||
@@ -35,6 +38,10 @@ async function readConfig(path, role) {
   }
   if (config.vars.LOCAL_PAYMENT_DEMO || config.vars.ALLOW_TEST_PAYMENTS || config.vars.LOCAL_PAYMENT_WEBHOOK_SECRET) {
     throw new Error("Local or test payment switches must stay disabled in production.");
+  }
+  if (config.vars.WAFFO_MERCHANT_PRIVATE_KEY || config.vars.WAFFO_WEBHOOK_PUBLIC_KEY ||
+      config.vars.WAFFO_API_ORIGIN || config.vars.WAFFO_CHECKOUT_ORIGIN) {
+    throw new Error("Waffo keys must be Wrangler secrets and custom payment origins are forbidden in production.");
   }
   if (role === "web") {
     const entry = fileURLToPath(new URL("../apps/web/worker.ts", import.meta.url));
@@ -57,6 +64,14 @@ async function readConfig(path, role) {
     if (config.vars.TURNSTILE_ENABLED === true && !turnstileKey.test(config.vars.TURNSTILE_SITE_KEY ?? "")) {
       throw new Error("Enabled production Turnstile requires a valid TURNSTILE_SITE_KEY.");
     }
+    if (config.vars.PAYMENTS_ENABLED === true) {
+      if (config.vars.WAFFO_MODE !== "live" ||
+          !waffoStoreSlug.test(config.vars.WAFFO_STORE_SLUG ?? "") ||
+          !waffoStoreId.test(config.vars.WAFFO_STORE_ID ?? "") ||
+          !waffoMerchantId.test(config.vars.WAFFO_MERCHANT_ID ?? "")) {
+        throw new Error("Enabled production payments require WAFFO_MODE=\"live\" and valid Waffo store and merchant IDs.");
+      }
+    }
   }
   return config;
 }
@@ -72,6 +87,10 @@ function run(args, { json = false } = {}) {
 }
 
 const [api, web] = await Promise.all([readConfig(apiPath, "api"), readConfig(webPath, "web")]);
+const paymentsEnabled = api.vars.PAYMENTS_ENABLED === true;
+if (paymentsEnabled !== (web.vars.PAYMENTS_ENABLED === true)) {
+  throw new Error("Production API and Web configurations must agree on PAYMENTS_ENABLED.");
+}
 const databases = api.d1_databases ?? [];
 const [db] = databases;
 if (web.name === api.name || databases.length !== 1 || db.binding !== "DB" ||
@@ -122,6 +141,9 @@ if (values.apply) {
   if (api.vars.TURNSTILE_ENABLED === true && !hasSecret("TURNSTILE_SECRET_KEY")) {
     throw new Error("Install TURNSTILE_SECRET_KEY on the production API Worker when Turnstile is enabled.");
   }
+  if (paymentsEnabled && (!hasSecret("WAFFO_MERCHANT_PRIVATE_KEY") || !hasSecret("WAFFO_WEBHOOK_PUBLIC_KEY"))) {
+    throw new Error("Install WAFFO_MERCHANT_PRIVATE_KEY and WAFFO_WEBHOOK_PUBLIC_KEY on the production API Worker when payments are enabled.");
+  }
 
   const [migrationRows, hostRows, modeRows] = run([
     "d1", "execute", "DB", "--remote", "--config", apiPath, "--json", "--command",
@@ -139,7 +161,7 @@ if (values.apply) {
   const modes = new Map(modeRows.results.map(({ site_key: key, mode }) => [key, mode]));
   for (const [, siteKey] of hostMappings) {
     const mode = modes.get(siteKey);
-    if (!mode || mode === "PAID_ONLY" || mode === "HYBRID") {
+    if (!mode || (!paymentsEnabled && (mode === "PAID_ONLY" || mode === "HYBRID"))) {
       throw new Error("Production launch requires initialized FREE or ADS_ONLY site monetization configuration.");
     }
   }

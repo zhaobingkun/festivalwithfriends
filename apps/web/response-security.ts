@@ -26,7 +26,12 @@ export function allowsNativePost(path: string) {
   return path === "/create" || /^\/c\/[^/]+\/gift\/[^/]+$/.test(path);
 }
 
-export function documentPolicy(nonce: string, pathname: string, production: boolean) {
+export function documentPolicy(
+  nonce: string,
+  pathname: string,
+  production: boolean,
+  options?: { paymentsEnabled?: boolean; paymentCheckoutOrigin?: string },
+) {
   const adsAllowed = production && vendorPages.has(pathname);
   const analyticsAllowed = production && publicTagPages.has(pathname);
   const challenge = allowsNativePost(pathname) ? [turnstile] : [];
@@ -34,6 +39,10 @@ export function documentPolicy(nonce: string, pathname: string, production: bool
   const analytics = analyticsAllowed ? analyticsOrigins : [];
   const frames = [...challenge, ...ad];
   const media = [...ad, ...analytics];
+  const manageCheckout = options?.paymentsEnabled === true && /^\/manage\/[^/]+$/.test(pathname);
+  const formActions = manageCheckout
+    ? ["'self'", "https://pancake.waffo.ai", "https://checkout.waffo.ai", ...(options?.paymentCheckoutOrigin ? [options.paymentCheckoutOrigin] : [])]
+    : ["'self'"];
   return [
     "default-src 'self'",
     `script-src 'nonce-${nonce}' 'strict-dynamic' 'self'`,
@@ -43,7 +52,7 @@ export function documentPolicy(nonce: string, pathname: string, production: bool
     `frame-src ${frames.length ? frames.join(" ") : "'none'"}`,
     "object-src 'none'",
     "base-uri 'none'",
-    "form-action 'self'",
+    `form-action ${formActions.join(" ")}`,
     "frame-ancestors 'none'",
   ].join("; ");
 }

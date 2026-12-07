@@ -2,13 +2,17 @@
 import nextWorker from "./.open-next/worker.js";
 import devSites from "../../configs/sites/development.json";
 import { protectedHeaders } from "../../packages/shared/src/response-security";
-import { acceptsWrite, isApiPath, isLocalPaymentWebhook, resolveSite, type SiteHosts, type TrustedSite } from "../../packages/shared/src/routing";
+import {
+  acceptsWrite, isApiPath, isLocalPaymentWebhook, isPaymentWebhookPath, resolveSite, type SiteHosts, type TrustedSite,
+} from "../../packages/shared/src/routing";
 import { opaqueToken, validVisitor, visitorCookie, visitorCookieLifetime } from "../../packages/shared/src/visitor";
 import { allowsNativePost, documentPolicy, newNonce } from "./response-security";
 
 type WebEnv = {
   APP_ENV: string;
   LOCAL_PAYMENT_DEMO?: boolean;
+  PAYMENTS_ENABLED?: boolean;
+  WAFFO_CHECKOUT_ORIGIN?: string;
   SITE_HOSTS?: SiteHosts;
   REDIRECT_HOSTS?: Record<string, string>;
   API: { route(request: Request, trustedSite: TrustedSite): Promise<Response> };
@@ -50,7 +54,10 @@ export default {
     }
 
     const paymentDemo = env.APP_ENV === "development" && env.LOCAL_PAYMENT_DEMO === true;
-    if (!(paymentDemo && isLocalPaymentWebhook(request, env.APP_ENV)) && !acceptsWrite(request, url)) {
+    const paymentsEnabled = env.PAYMENTS_ENABLED === true;
+    const paymentWebhook = (paymentDemo && isLocalPaymentWebhook(request, env.APP_ENV)) ||
+      (paymentsEnabled && isPaymentWebhookPath(request));
+    if (!paymentWebhook && !acceptsWrite(request, url)) {
       return rejected(403, "FORBIDDEN", "This request must originate from the current site.");
     }
     if (isApiPath(url.pathname)) {
@@ -63,7 +70,10 @@ export default {
 
     const production = env.APP_ENV === "production";
     const nonce = newNonce();
-    const csp = documentPolicy(nonce, url.pathname, production);
+    const csp = documentPolicy(nonce, url.pathname, production, {
+      paymentsEnabled,
+      paymentCheckoutOrigin: env.APP_ENV === "development" ? env.WAFFO_CHECKOUT_ORIGIN : undefined,
+    });
     const headers = new Headers(request.headers);
     headers.delete("forwarded");
     headers.delete("x-forwarded-for");
@@ -92,7 +102,8 @@ export default {
       responseHeaders.set("Cross-Origin-Resource-Policy", "same-origin");
       responseHeaders.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
       responseHeaders.set("Permissions-Policy", "camera=(), geolocation=(), microphone=(), web-share=(self)");
-      const nativeSubmission = allowsNativePost(url.pathname) || (paymentDemo && /^\/manage\/[^/]+$/.test(url.pathname));
+      const nativeSubmission = allowsNativePost(url.pathname) ||
+        ((paymentDemo || paymentsEnabled) && /^\/manage\/[^/]+$/.test(url.pathname));
       responseHeaders.set("Referrer-Policy", nativeSubmission ? "same-origin" : "no-referrer");
       if (privatePage || !production || result.status >= 400) responseHeaders.set("X-Robots-Tag", "noindex");
     }

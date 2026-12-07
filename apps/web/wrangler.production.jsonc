@@ -16,6 +16,8 @@
   },
   "vars": {
     "APP_ENV": "production",
+    // Enable alongside API PAYMENTS_ENABLED only after Waffo live review and explicit approval.
+    "PAYMENTS_ENABLED": false,
     // Map approved production hostnames to site keys registered in production D1.
     "SITE_HOSTS": {}
   },

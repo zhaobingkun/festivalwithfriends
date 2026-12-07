@@ -86,3 +86,10 @@
 - 本机运行 Playwright E2E 时，若存在系统代理环境变量可能干扰 `127.0.0.1` 的 `webServer` 就绪探测，清空代理变量（或设 `NO_PROXY=127.0.0.1,localhost`）并按需指定 `PLAYWRIGHT_CHROMIUM_EXECUTABLE="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"` 即可稳定运行。
 - 使用 macOS `AVAssetWriter` 并开启 `shouldOptimizeForNetworkUse = true` 编码 MP4 时，系统会在输出文件同目录生成 `.sb-*` 临时目录。编码脚本必须先将 MP4 写入临时目录再复制到 `apps/web/public/video/`，避免把临时文件带入构建产物或 Git。
 - Next.js 16.4.5 + OpenNext 1.20.19 支持 `experimental: { inlineCss: true }`，与 `style-src 'self' 'unsafe-inline'` 兼容，可将小型全局样式直接内联以消除首屏阻塞 CSS；配合 `<picture>` + `fetchPriority="high"` 与延迟加载 GTM/第三方统计（沿用 `document.currentScript.nonce`），可将模拟慢 4G 移动首页 LCP 从 ~1.9s 压至 ~0.54s。
+
+## Waffo 运行时接入与 workerd 踩坑（2026-12-07）
+
+- **Cloudflare `workerd` 不支持 `fetch(..., { redirect: "error" })`**：Node.js（Vitest）支持 `redirect: "error"`，但在真实 `workerd`（`wrangler dev --local` / 线上 Workers）调用会直接抛异常导致 503。向外请求支付 API 应使用 `redirect: "manual"` 并结合 `!response.ok` 拒绝任何 3xx 重定向。
+- **纯 Web Crypto 运行时适配器**：`apps/api` 未开启 `nodejs_compat`，Waffo 商户 RSA-SHA256 签名与 Webhook 验签必须使用 `crypto.subtle`（PKCS#8 私钥 + SPKI 公钥），并规范化环境变量中可能出现的转义 `\\n`。
+- **无 JS 原生表单 Server Action 跨源跳转与 CSP**：在 `/manage/[slug]` 提交 Server Action 后 `redirect()` 跳转至 Waffo 托管收银台时，浏览器会校验 CSP `form-action` 与同源 `Referrer-Policy`；仅在 `PAYMENTS_ENABLED=true` 且路径匹配 `/manage/[slug]` 时将 `form-action` 放行到官方托管域（`https://pancake.waffo.ai`、`https://checkout.waffo.ai`）并设置 `Referrer-Policy: same-origin`，公共页和私密页默认策略保持不变。
+- **待支付订单过期释放**：`orders_current_feature` 部分唯一索引限制同一日历同一功能同时只能有一条 `pending`/`paid` 订单；对 Waffo 订单需在创建新会话前释放已过期（如超期 60s）的未支付 `pending` 订单，并在上游 `create-session` 失败时立即回滚为 `cancelled`，防止用户被永久锁死。

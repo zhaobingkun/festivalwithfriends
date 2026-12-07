@@ -64,3 +64,40 @@ pnpm waffo:sandbox merchant-checkout "$LOCAL_ORDER_ID"
 ```sh
 pnpm waffo:sandbox reconcile "$LOCAL_ORDER_ID" "$ORDER_ID" "$RAW_BODY_FILE" "$SIGNATURE_FILE"
 ```
+
+## 运行时接入与小批量商品运营
+
+阶段 1 已完成 `workerd` 兼容的 Web Crypto Waffo 运行时接入、管理页托管结账 UI、商品运营 CLI 与生产部署门禁：
+
+1. **商品目录运营（`scripts/products-ops.mjs`）**：通过可审计命令批量或逐个维护 Waffo 商品映射（每次写入均记录 `audit_logs`）：
+
+   ```sh
+   # 查看商品（本地或加 --remote --config <wrangler-config>）
+   pnpm products:local list --site new-year --festival new-year-2027
+
+   # 绑定或更新 Waffo 一次性商品（仅改价或上新时执行）
+   pnpm products:local upsert \
+     --site new-year \
+     --festival new-year-2027 \
+     --feature theme.winter-silver \
+     --product-key waffo-winter-silver \
+     --price 299 \
+     --currency USD \
+     --provider waffo \
+     --provider-product-id PROD_REPLACE_ME \
+     --actor ops@festivalwithfriends.com
+
+   # 软停用商品（保留历史订单外键）
+   pnpm products:local deactivate --site new-year --id <product-uuid> --actor ops@festivalwithfriends.com
+   ```
+
+2. **运行时环境变量与 Secrets**：
+   - API Worker：`PAYMENTS_ENABLED: true`、`WAFFO_MODE`（非生产必须为 `"test"`，生产必须为 `"live"`）、`WAFFO_STORE_SLUG`、`WAFFO_STORE_ID`、`WAFFO_MERCHANT_ID`，以及两个 Wrangler Secrets：`WAFFO_MERCHANT_PRIVATE_KEY`（PKCS#8 PEM）和 `WAFFO_WEBHOOK_PUBLIC_KEY`（SPKI PEM）。
+   - Web Worker：`PAYMENTS_ENABLED: true`（用于放行 `/api/v1/payments/webhook` 及 `/manage/[slug]` 的 `form-action` 至 Waffo 托管收银台）。
+3. **进入阶段 2 真实沙箱联调所需字段**：在 Waffo Pancake Test Mode Dashboard 获取以下 6 项并填入本机忽略的 `.wrangler/waffo-test.env`：
+   - `WAFFO_TEST_STORE_SLUG`
+   - `WAFFO_TEST_STORE_ID`（`STO_...`）
+   - `WAFFO_TEST_PRODUCT_ID`（`PROD_...`）
+   - `WAFFO_TEST_WEBHOOK_PUBLIC_KEY`（SPKI PEM 公钥）
+   - `WAFFO_TEST_MERCHANT_ID`（`MER_...`）
+   - `WAFFO_TEST_MERCHANT_PRIVATE_KEY`（PKCS#8 PEM 私钥）

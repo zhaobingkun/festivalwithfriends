@@ -8,7 +8,9 @@ import {
 } from "../calendar-store";
 import { getCatalog } from "../catalog";
 import { ApiError, invalidInput, notFound, readJson, type ApiEnv } from "../http";
-import { findProducts, localOrderHistory, purchasedFeatures } from "../local-payments";
+import {
+  findProducts, localOrderHistory, purchasedFeatures, resolvePaymentRuntime, waffoOrderHistory,
+} from "../local-payments";
 import { getMonetization } from "../monetization";
 import { calendarUrls, recoveryUrl, enforceLimit, ensureVisitor, hash, nowSeconds, opaqueToken, readSession, sessionLifetime, writeSession } from "../security";
 
@@ -176,32 +178,73 @@ calendarRoutes.get("/calendars/:slug/poster", async (context) => {
 calendarRoutes.get("/manage/:slug", async (context) => {
   const db = context.env.DB;
   const { calendar } = await requireOwner(context, context.req.param("slug"));
-  const [info, slots, config, catalog, commercial, purchased, products, testOrders] = await Promise.all([
+  const runtime = resolvePaymentRuntime(context.env);
+  const [info, slots, config, catalog, commercial, purchased, products, testOrders, waffoOrders] = await Promise.all([
     ownerCalendarInfo(db, calendar), getSlots(db, calendar.id), findStoredFestival(db, calendar),
     getCatalog(db, calendar.siteId, context.get("site").siteKey),
     getMonetization(context.env, calendar.siteId, calendar.festivalId),
-    purchasedFeatures(context.env, calendar), findProducts(context.env, calendar), localOrderHistory(context.env, calendar),
+    purchasedFeatures(context.env, calendar), findProducts(context.env, calendar),
+    localOrderHistory(context.env, calendar), waffoOrderHistory(context.env, calendar),
   ]);
+  const now = nowSeconds();
   const themes: (typeof catalog.themes)[number]["public"][] = [];
+  const themeNames = new Map(catalog.themes.map(({ public: theme }) => [`theme.${theme.id}`, theme.name]));
   const testOffers: { theme: string; name: string; priceMinor: number; currency: string }[] = [];
+  const waffoOffers: { theme: string; name: string; description?: string; priceMinor: number; currency: string }[] = [];
+  const activeWaffoPending = new Set(
+    (waffoOrders ?? [])
+      .filter((order) => order.status === "pending" && (!order.checkoutExpiresAt || order.checkoutExpiresAt > now - 60))
+      .map((order) => order.featureKey),
+  );
+
   for (const { row, public: theme } of catalog.themes) {
     if (row.id === calendar.themeId) themes.push(theme);
     else if (config?.themeKeys.includes(theme.id)) {
       const featureKey = `theme.${theme.id}`;
       const { access, productKey } = commercial.quoteFeature(featureKey);
-      if (access.allowed || (access.reason === "PAYMENT_DISABLED" && purchased.has(featureKey))) themes.push(theme);
-      else if (access.reason === "PAYMENT_DISABLED" && !testOrders?.some((order) => order.featureKey === featureKey && order.status === "pending")) {
+      if (access.allowed || (access.reason === "PAYMENT_DISABLED" && purchased.has(featureKey))) {
+        themes.push(theme);
+      } else if (access.reason === "PAYMENT_DISABLED") {
         const offer = products.find((item) => item.featureKey === featureKey && item.productKey === productKey &&
           item.priceMinor === access.effectivePrice.amountMinor && item.currency === access.effectivePrice.currency);
-        if (offer) testOffers.push({ theme: theme.id, name: theme.name, priceMinor: offer.priceMinor, currency: offer.currency });
+        if (offer && runtime.kind === "local" &&
+            !testOrders?.some((order) => order.featureKey === featureKey && order.status === "pending")) {
+          testOffers.push({ theme: theme.id, name: theme.name, priceMinor: offer.priceMinor, currency: offer.currency });
+        }
+        if (offer && runtime.kind === "waffo" && !activeWaffoPending.has(featureKey)) {
+          waffoOffers.push({
+            theme: theme.id, name: theme.name, description: theme.description,
+            priceMinor: offer.priceMinor, currency: offer.currency,
+          });
+        }
       }
     }
   }
-  const now = nowSeconds();
+
+  const payments = runtime.kind === "waffo" && waffoOrders ? {
+    mode: runtime.config.mode,
+    offers: waffoOffers,
+    orders: waffoOrders.map((order) => {
+      const activeCheckout = order.status === "pending" && order.checkoutUrl &&
+        order.checkoutExpiresAt && order.checkoutExpiresAt > now;
+      return {
+        id: order.id,
+        featureKey: order.featureKey,
+        themeName: themeNames.get(order.featureKey) ?? order.featureKey.replace(/^theme\./, ""),
+        priceMinor: order.priceMinor,
+        chargedMinor: order.chargedMinor,
+        currency: order.currency,
+        status: order.status,
+        ...(activeCheckout && { checkoutUrl: order.checkoutUrl, checkoutExpiresAt: order.checkoutExpiresAt }),
+      };
+    }),
+  } : undefined;
+
   return context.json({ data: {
     calendar: info,
     themes,
     ...(testOrders && { testOrders, testOffers }),
+    ...(payments && { payments }),
     slots: slots.map((slot) => ({
       ...publicSlot(slot), unlockAt: slot.unlockAt, opened: slot.openedAt !== null,
       state: !slot.presentGiftId ? "empty" : slot.moderationStatus === "hidden" ? "hidden" :

@@ -1,5 +1,29 @@
 # 开发进度与沟通记录
 
+## 2026-12-07 Waffo Pancake 运行时支付接入与小批量商品运营（阶段 1）
+
+- 用户确认推进分阶段 Waffo Pancake 支付接入，目标支持后续小批量上线付费项目；当前生产站点 `https://festivalwithfriends.com` 保持全站 `FREE` 模式且默认关闭支付入口（未变更任何线上生产资源）。
+- 完成阶段 1 全部代码交付：
+  1. **前向兼容数据库迁移（`migrations/0005_waffo_payments.sql`）**：为 `products` 新增 `provider`（默认 `'local'`）与 `provider_product_id`；为 `orders` 新增 `provider`、`provider_order_id`（站点级部分唯一索引 `orders_provider_order`）、`checkout_session_id`、`checkout_url`、`checkout_expires_at`、`charged_minor`，兼容已有 `0004` 测试数据。
+  2. **纯 Web Crypto 版 Waffo 运行时适配器（`packages/monetization/src/waffo-runtime.ts`）**：零 `node:*` 依赖、兼容 Cloudflare `workerd`（无需 `nodejs_compat`），实现商户 RSA-SHA256 请求签名、Webhook RSA-SHA256 验签与 45 分钟防重放窗口、托管收银台白名单校验、多币种小数位金额校验及 `order.completed` / `cancelled` / `refunded` / `disputed` 事件解析。
+  3. **API 支付路由与安全门禁（`apps/api/src/local-payments.ts`、`apps/api/src/routes/local-payments.ts`、`apps/api/src/routes/calendars.ts`、`apps/api/src/monetization.ts`、`apps/api/src/app.ts`）**：
+     - 严格环境/模式隔离：`production` 仅允许 `WAFFO_MODE="live"`，`development`/`staging` 仅允许 `WAFFO_MODE="test"`，配置缺失或错配自动回退关闭（404）。
+     - `POST /api/v1/orders` 先原子落盘订单再调 Waffo `create-session`，上游失败自动释放 `pending` 订单防锁死，支持幂等重放与过期会话（>60s）自动释放重下单。
+     - `POST /api/v1/payments/webhook` 验签原始字节，校验模式、商店、商品、税前标价与含税实付，单次 D1 `batch` 原子去重并授予/撤销权益。
+     - `GET /api/v1/manage/:slug` 在 Waffo 模式下返回 `payments: { mode, offers, orders }`，保留本地演示模式 `testOffers`/`testOrders` 零回归。
+  4. **管理页结账 UI 与 Web Worker 安全策略（`apps/web/app/manage/[slug]/payment-panel.tsx`、`apps/web/worker.ts`、`apps/web/response-security.ts`）**：
+     - 仅在 `PAYMENTS_ENABLED=true` 时对 `/api/v1/payments/webhook` 放行无 `Origin` 请求，并对 `/manage/[slug]` 放行 `form-action` 至官方 Waffo 托管域与 `Referrer-Policy: same-origin`；公共页零额外客户端 JS 与 CSS 性能影响。
+     - 管理页提供 `PaymentPanel`（Server Action 严格校验白名单后跳转 Waffo 收银台，支持待支付订单继续结账、状态刷新及回跳提示，绝不轻信回跳 URL 授予权益）。
+  5. **小批量商品运营工具与生产部署门禁（`packages/monetization/src/products-admin.ts`、`scripts/products-ops.mjs`、`scripts/deploy-production.mjs`）**：
+     - 新增 `pnpm products:local`（同时支持 `--remote --config`）执行 `list` / `upsert` / `deactivate` 并写入 `audit_logs`。
+     - 生产部署预检禁止明文 Waffo 私钥/公钥与自定义支付源，校验 API 与 Web `PAYMENTS_ENABLED` 一致性，仅在 `WAFFO_MODE="live"` 且两个 Wrangler Secret（`WAFFO_MERCHANT_PRIVATE_KEY`、`WAFFO_WEBHOOK_PUBLIC_KEY`）就绪时允许生产切换 `HYBRID`/`PAID_ONLY`。
+- 自动化验证全部通过：
+  - `pnpm lint`、`pnpm typecheck`、`pnpm build`、`pnpm deploy:production --dry-run`（API 包 1,384.01 KiB / gzip 255.05 KiB，Web 包 5,746.95 KiB / gzip 1,207.04 KiB）全部通过。
+  - **84 / 84 Vitest** 通过（含新增 `tests/waffo-runtime.test.ts` 与扩展的 `tests/production-command.test.ts`）。
+  - **22 / 22 Playwright E2E（`--retries=0`）** 通过（含新增真实 `workerd` Waffo 托管收银台 + RSA-SHA256 签名 Webhook 闭环测试 `tests/e2e/waffo-payments.spec.ts`）。
+  - `pnpm smoke:launch:local` 免费发布态冒烟通过（支付端点 404，`owner.payments === undefined`）。
+- 下一阶段（阶段 2）待办：用户在 Waffo Pancake Test Mode Dashboard 获取测试店铺与商户凭证并填入本机忽略文件 `.wrangler/waffo-test.env`，即可开展真实 Waffo 沙箱联调；正式开启生产收款前仍需补全退款/收费条款、商户审核及用户明确授权。
+
 ## 2026-12-07 PSI 移动端性能优化（目标 100 分）
 
 - 根据用户提供的 `https://festivalwithfriends.com/` PageSpeed Insights 报告（桌面 100/100/100/100，移动性能 93、LCP 3.2s、TBT 70ms），经用户确认按 P0→P1→P2 实施全套前端性能优化：
@@ -11,7 +35,8 @@
 - 本地验证通过：`pnpm lint`、`pnpm typecheck`、`pnpm build`、**21 / 21 Playwright E2E（`--retries=0`）**；在相同慢 4G 移动节流条件（390×844 / 4x CPU / 150ms RTT）下实测 `pnpm perf:local`：
   - 首页 LCP 从 **1,904–1,912 ms** 骤降至 **540–544 ms**（-71.5%），CLS 保持 **0**，交互耗时从 56 ms 降至 **32 ms**；
   - 创建页 LCP 降至 **316–340 ms**，共享日历页 LCP 降至 **316–344 ms**，CLS 均为 **0**。
-- 生产部署：`festival-api` 版本 `40086772-d683-40fa-8ab1-c2aca2feb40e`，`festival-web` 版本 `ab400a99-91db-4a06-819e-a342a337664c`。公网实测确认无阻塞样式表、`<style>` 内联、`hero-backdrop` + `fetchpriority="high"`、延迟统计脚本带有效 `nonce` 且 `/create`/`/recover` 隔离。待用户在 Cloudflare 后台关闭重复自动注入的 Web Analytics (`beacon.min.js`) 后复测 PSI。
+- 生产部署：`festival-api` 版本 `40086772-d683-40fa-8ab1-c2aca2feb40e`，`festival-web` 版本 `ab400a99-91db-4a06-819e-a342a337664c`。公网实测确认无阻塞样式表、`<style>` 内联、`hero-backdrop` + `fetchpriority="high"`、延迟统计脚本带有效 `nonce` 且 `/create`/`/recover` 隔离。
+- **线上复测达成**：用户随后在 PageSpeed Insights 复测 `https://festivalwithfriends.com/`，确认**桌面端与移动端均已达到 100 满分**（无需关闭 Cloudflare RUM 注入即达成满分）。
 
 ## 2026-12-07 录制并上线使用帮助视频
 

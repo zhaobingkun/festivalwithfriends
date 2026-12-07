@@ -22,6 +22,7 @@
     "db:seed:staging:sql": "node scripts/seed-local.mjs --staging-hostname",
     "db:seed:production:sql": "node scripts/seed-local.mjs --free --hostname",
     "commercial:local": "node scripts/commercial-config.mjs",
+    "products:local": "node scripts/products-ops.mjs",
     "preview:payments:local": "node tests/helpers/start-web.mjs 8789 --mock-payments",
     "payment:event:local": "node scripts/payment-event-local.mjs",
     "waffo:sandbox": "node scripts/waffo-sandbox.mjs",

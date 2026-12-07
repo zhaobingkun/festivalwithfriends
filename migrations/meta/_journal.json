@@ -36,6 +36,13 @@
       "when": 1796452215716,
       "tag": "0004_local_payment_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796604003609,
+      "tag": "0005_waffo_payments",
+      "breakpoints": true
     }
   ]
 }

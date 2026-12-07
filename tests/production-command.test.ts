@@ -42,6 +42,9 @@ it("production packaging defaults to dry-run and blocks unsafe settings before c
       [webPath, '"main": "worker.ts"', '"main": "staging-worker.ts"', "apps/web/worker.ts"],
       [webPath, '"APP_ENV": "production"', '"APP_ENV": "production", "LOCAL_PAYMENT_DEMO": true', "test payment switches"],
       [apiPath, '"TURNSTILE_ENABLED": false', '"TURNSTILE_ENABLED": true', "TURNSTILE_SITE_KEY"],
+      [apiPath, '"PAYMENTS_ENABLED": false', '"PAYMENTS_ENABLED": true', "WAFFO_MODE"],
+      [apiPath, '"PAYMENTS_ENABLED": false', '"PAYMENTS_ENABLED": false, "WAFFO_API_ORIGIN": "http://127.0.0.1:9999"', "custom payment origins"],
+      [webPath, '"PAYMENTS_ENABLED": false', '"PAYMENTS_ENABLED": true', "agree on PAYMENTS_ENABLED"],
       [apiPath, '"triggers": { "crons": ["0 3 * * *"] },', "", "requires a Cron trigger"],
       [apiPath, '"CLEANUP_MODE": "dry-run"', '"CLEANUP_MODE": "invalid"', "CLEANUP_MODE"],
     ];
@@ -176,6 +179,36 @@ it("verifies production secrets, migrations, host registration, and monetization
       "deployments api.json", "deployments web.json", "secret api.json", "d1 api.json",
       "deploy api.json", "deploy web.json",
     ]);
+
+    // When live Waffo payments are explicitly enabled on both Workers, require both Waffo secrets before allowing HYBRID/PAID_ONLY.
+    const liveApi = {
+      ...api,
+      vars: {
+        ...api.vars,
+        PAYMENTS_ENABLED: true,
+        WAFFO_MODE: "live",
+        WAFFO_STORE_SLUG: "festival-live",
+        WAFFO_STORE_ID: "STO_LiveShop01",
+        WAFFO_MERCHANT_ID: "MER_LiveMerchant01",
+      },
+    };
+    const liveWeb = { ...web, vars: { ...web.vars, PAYMENTS_ENABLED: true } };
+    await Promise.all([
+      writeFile(join(sandbox, "api.json"), JSON.stringify(liveApi)),
+      writeFile(join(sandbox, "web.json"), JSON.stringify(liveWeb)),
+    ]);
+    const missingWaffoSecrets = await run("paid-mode");
+    expect(missingWaffoSecrets.execution.status).toBe(1);
+    expect(missingWaffoSecrets.execution.stderr).toContain("WAFFO_MERCHANT_PRIVATE_KEY");
+
+    await writeFile(join(sandbox, "node_modules/wrangler/bin/wrangler.js"), (
+      await readFile(join(sandbox, "node_modules/wrangler/bin/wrangler.js"), "utf8")
+    ).replace(
+      'const secrets = [{ name: "RATE_LIMIT_HMAC_KEY", type: "secret_text" }, { name: "TURNSTILE_SECRET_KEY", type: "secret_text" }];',
+      'const secrets = [{ name: "RATE_LIMIT_HMAC_KEY", type: "secret_text" }, { name: "TURNSTILE_SECRET_KEY", type: "secret_text" }, { name: "WAFFO_MERCHANT_PRIVATE_KEY", type: "secret_text" }, { name: "WAFFO_WEBHOOK_PUBLIC_KEY", type: "secret_text" }];',
+    ));
+    const livePaidReady = await run("paid-mode");
+    expect(livePaidReady.execution.status, livePaidReady.execution.stderr).toBe(0);
   } finally {
     await rm(sandbox, { recursive: true, force: true });
   }

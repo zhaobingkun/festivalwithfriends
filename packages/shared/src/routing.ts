@@ -12,9 +12,12 @@ export function isApiPath(pathname: string) {
   return pathname === "/api/v1" || pathname.startsWith("/api/v1/");
 }
 
+export function isPaymentWebhookPath(request: Request) {
+  return request.method === "POST" && new URL(request.url).pathname === "/api/v1/payments/webhook";
+}
+
 export function isLocalPaymentWebhook(request: Request, environment: string) {
-  return environment === "development" && request.method === "POST" &&
-    new URL(request.url).pathname === "/api/v1/payments/webhook";
+  return environment === "development" && isPaymentWebhookPath(request);
 }
 
 export function acceptsWrite(request: Request, url = new URL(request.url)) {

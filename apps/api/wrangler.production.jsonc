@@ -16,6 +16,9 @@
     // Flip to true after creating a Turnstile widget for the production domain and
     // setting TURNSTILE_SITE_KEY + Wrangler secret TURNSTILE_SECRET_KEY.
     "TURNSTILE_ENABLED": false,
+    // Keep payments disabled until Waffo Pancake merchant review, live credentials,
+    // Wrangler secrets (WAFFO_MERCHANT_PRIVATE_KEY, WAFFO_WEBHOOK_PUBLIC_KEY), and approval are complete.
+    "PAYMENTS_ENABLED": false,
     // Start in dry-run to verify daily cleanup logs, then switch to "apply".
     "CLEANUP_MODE": "dry-run",
     "CLEANUP_RETENTION_DAYS": 365

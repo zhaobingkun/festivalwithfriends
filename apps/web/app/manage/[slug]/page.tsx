@@ -9,12 +9,13 @@ import { siteApi } from "../../../lib/server-api";
 import { LocalPaymentPanel } from "./local-payment-panel";
 import { OwnerEditor } from "./owner-editor";
 import { OwnerGifts } from "./owner-gifts";
+import { PaymentPanel } from "./payment-panel";
 import { RotationForm } from "./rotation-form";
 
 export function generateMetadata(): Metadata {
-  const env = getCloudflareContext().env as { APP_ENV?: string; LOCAL_PAYMENT_DEMO?: boolean };
-  const paymentDemo = env.APP_ENV === "development" && env.LOCAL_PAYMENT_DEMO === true;
-  return { title: "Manage Your Calendar", robots: { index: false, follow: false }, referrer: paymentDemo ? "same-origin" : "no-referrer" };
+  const env = getCloudflareContext().env as { APP_ENV?: string; LOCAL_PAYMENT_DEMO?: boolean; PAYMENTS_ENABLED?: boolean };
+  const allowsManagePost = (env.APP_ENV === "development" && env.LOCAL_PAYMENT_DEMO === true) || env.PAYMENTS_ENABLED === true;
+  return { title: "Manage Your Calendar", robots: { index: false, follow: false }, referrer: allowsManagePost ? "same-origin" : "no-referrer" };
 }
 
 export default async function ManagePage({ params, searchParams }: {
@@ -28,8 +29,9 @@ export default async function ManagePage({ params, searchParams }: {
     <Link className="button button-primary" href="/recover">Recover calendar</Link>
   </main>;
   if (!response.ok) throw new Error("The calendar could not be loaded.");
-  const { data: { calendar, slots, themes, testOffers, testOrders } }: { data: OwnerCalendar } = await response.json();
+  const { data: { calendar, slots, themes, testOffers, testOrders, payments } }: { data: OwnerCalendar } = await response.json();
   const query = await searchParams;
+  const checkoutState = typeof query.checkout === "string" ? query.checkout : undefined;
 
   const origin = (await headers()).get("x-festival-origin");
 
@@ -46,6 +48,7 @@ export default async function ManagePage({ params, searchParams }: {
     </div>
     {testOrders && <LocalPaymentPanel slug={calendar.slug} testOffers={testOffers} testOrders={testOrders}
       failed={query["test-order-error"] === "1"} />}
+    {payments && <PaymentPanel slug={calendar.slug} payments={payments} checkoutState={checkoutState} />}
     {origin && <ShareTools slug={calendar.slug} url={`${origin}/c/${calendar.slug}`} />}
     <div className="shared-footer"><Link className="button button-secondary" href={`/c/${calendar.slug}`}>Open public calendar</Link></div>
     <RotationForm slug={calendar.slug} />

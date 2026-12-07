@@ -5,6 +5,7 @@ import {
   adsPolicySchema, type AdsPolicy, checkFeatureAccess, featurePolicySchema, monetizationMode, resolveMonetization,
 } from "@festival/monetization";
 import type { ApiBindings } from "./http";
+import { resolvePaymentRuntime } from "./local-payments";
 
 async function readMonetization(env: ApiBindings, siteId: string, festivalId?: string) {
   const orm = drizzle(env.DB);
@@ -30,16 +31,17 @@ function resolvePolicy(env: ApiBindings, { modes, features, ads }: Awaited<Retur
   const festivalParsed = monetizationMode.safeParse(festival?.active ? festival.mode : undefined);
   const invalidMode = !siteParsed.success || (festival?.active && !festivalParsed.success);
   const allowTestPayments = env.APP_ENV === "development" && env.ALLOW_TEST_PAYMENTS === true;
+  const allowPayments = allowTestPayments || resolvePaymentRuntime(env).kind === "waffo";
   if (invalidMode) console.warn("Monetization configuration unavailable; using free mode.");
 
   const modesRequestPayments = [siteParsed.data, festivalParsed.data]
     .some((mode) => mode === "PAID_ONLY" || mode === "HYBRID");
-  const useFreeMode = invalidMode || (modesRequestPayments && !allowTestPayments);
+  const useFreeMode = invalidMode || (modesRequestPayments && !allowPayments);
   const mode = resolveMonetization({
     siteMode: useFreeMode ? "FREE" : siteParsed.data,
     festivalMode: useFreeMode ? undefined : festivalParsed.data,
     allowAds: env.APP_ENV === "production" && env.ADS_APPROVED === true,
-    allowTestPayments,
+    allowTestPayments: allowPayments,
   });
   let adsPolicy: AdsPolicy | undefined;
   if (mode.adsEligible && ads?.enabled) {

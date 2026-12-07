@@ -219,6 +219,8 @@ export const products = sqliteTable("products", {
   productKey: text("product_key").notNull(),
   priceMinor: integer("price_minor").notNull(),
   currency: text().notNull(),
+  provider: text({ enum: ["local", "waffo"] }).notNull().default("local"),
+  providerProductId: text("provider_product_id"),
   active: integer({ mode: "boolean" }).notNull().default(true),
 }, (table) => [
   foreignKey({ columns: [table.siteId, table.festivalId], foreignColumns: [festivals.siteId, festivals.id] }),
@@ -240,6 +242,12 @@ export const orders = sqliteTable("orders", {
   configVersion: text("config_version").notNull(),
   keyHash: text("key_hash").notNull(),
   status: text({ enum: ["pending", "paid", "cancelled", "refunded", "disputed"] }).notNull(),
+  provider: text({ enum: ["local", "waffo"] }).notNull().default("local"),
+  providerOrderId: text("provider_order_id"),
+  checkoutSessionId: text("checkout_session_id"),
+  checkoutUrl: text("checkout_url"),
+  checkoutExpiresAt: integer("checkout_expires_at"),
+  chargedMinor: integer("charged_minor"),
   createdAt: integer("created_at").notNull(),
 }, (table) => [
   foreignKey({ columns: [table.siteId, table.productId], foreignColumns: [products.siteId, products.id] }),
@@ -247,6 +255,8 @@ export const orders = sqliteTable("orders", {
   unique("orders_request_key").on(table.siteId, table.calendarId, table.keyHash),
   uniqueIndex("orders_current_feature").on(table.siteId, table.calendarId, table.featureKey)
     .where(sql`${table.status} IN ('pending', 'paid')`),
+  uniqueIndex("orders_provider_order").on(table.siteId, table.providerOrderId)
+    .where(sql`${table.providerOrderId} IS NOT NULL`),
   check("orders_status", sql`${table.status} IN ('pending', 'paid', 'cancelled', 'refunded', 'disputed')`),
   check("orders_positive_price", sql`${table.priceMinor} > 0`),
 ]);

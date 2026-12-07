@@ -98,6 +98,7 @@ try {
     const owner = await responseData(`/api/v1/manage/${slug}`, { cookie });
     assert.equal(owner.testOffers, undefined);
     assert.equal(owner.testOrders, undefined);
+    assert.equal(owner.payments, undefined);
     assert.deepEqual(owner.themes.map(({ id }) => id).sort(), [...festival.themeKeys].sort());
     assert.equal((await request(calendarPath + "/poster", { cookie })).status(), 200);
     const options = await responseData(calendarPath + "/gift-options");

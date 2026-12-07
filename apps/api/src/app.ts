@@ -4,9 +4,9 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { siteDomains, sites } from "@festival/database/schema";
 import { protectedHeaders } from "../../../packages/shared/src/response-security";
-import { acceptsWrite, isLocalPaymentWebhook } from "@festival/shared/routing";
+import { acceptsWrite, isLocalPaymentWebhook, isPaymentWebhookPath } from "@festival/shared/routing";
 import { ApiError, apiError, notFound, type ApiEnv } from "./http";
-import { localPaymentSecret } from "./local-payments";
+import { localPaymentSecret, resolvePaymentRuntime } from "./local-payments";
 import { authRoutes } from "./routes/auth";
 import { calendarRoutes } from "./routes/calendars";
 import { catalogRoutes } from "./routes/catalog";
@@ -26,7 +26,8 @@ api.use("*", async (context, next) => {
   context.header("X-Request-Id", context.get("requestId"));
   context.header("Vary", "Origin, Sec-Fetch-Site");
   const signedLocalWebhook = isLocalPaymentWebhook(context.req.raw, context.env.APP_ENV) && localPaymentSecret(context.env);
-  if (!signedLocalWebhook && !acceptsWrite(context.req.raw)) {
+  const signedWaffoWebhook = isPaymentWebhookPath(context.req.raw) && resolvePaymentRuntime(context.env).kind === "waffo";
+  if (!signedLocalWebhook && !signedWaffoWebhook && !acceptsWrite(context.req.raw)) {
     throw new ApiError(403, "FORBIDDEN", "This request must originate from the current site.");
   }
   const { DB, trustedSite } = context.env;
