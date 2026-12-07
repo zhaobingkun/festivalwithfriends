@@ -13,7 +13,17 @@ export const metadata: Metadata = {
   robots: { index: false, follow: true },
 };
 
-const gtmBootstrap = "window.dataLayer = window.dataLayer || []; function gtag(){dataLayer.push(arguments);} gtag('js', new Date());";
+function deferredAnalyticsScript(gtmId?: string, pvuvSiteId?: string) {
+  const gtm = gtmId ? JSON.stringify(gtmId) : "null";
+  const pvuv = pvuvSiteId ? JSON.stringify(pvuvSiteId) : "null";
+  return `(function(){var s=document.currentScript,n=s&&s.nonce,d=0,g=${gtm},p=${pvuv};` +
+    `if(g){window.dataLayer=window.dataLayer||[];window.gtag=function(){window.dataLayer.push(arguments);};window.gtag('js',new Date());}` +
+    `function load(){if(d)return;d=1;` +
+    `if(g){var a=document.createElement('script');a.async=1;if(n)a.nonce=n;a.src='https://www.googletagmanager.com/gtm.js?id='+g;document.head.appendChild(a);}` +
+    `if(p){var b=document.createElement('script');b.defer=1;if(n)b.nonce=n;b.src='https://www.pvuv.ai/f.js';b.dataset.site=p;b.dataset.api='https://in.pvuv.ai';document.head.appendChild(b);}}` +
+    `['pointerdown','keydown','scroll','touchstart'].forEach(function(e){addEventListener(e,load,{once:1,passive:1});});` +
+    `addEventListener('load',function(){setTimeout(load,2500);},{once:1});})();`;
+}
 
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   await connection();
@@ -25,14 +35,11 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     : undefined;
   const gtmId = publication?.gtmContainerId;
   const pvuvSiteId = publication?.pvuvSiteId;
+  const analyticsLoader = gtmId || pvuvSiteId ? deferredAnalyticsScript(gtmId, pvuvSiteId) : undefined;
   return (
     <html lang="en">
       <head>
-        {gtmId && <>
-          <script nonce={nonce} async src={`https://www.googletagmanager.com/gtm.js?id=${gtmId}`} />
-          <script nonce={nonce} dangerouslySetInnerHTML={{ __html: gtmBootstrap }} />
-        </>}
-        {pvuvSiteId && <script nonce={nonce} defer src="https://www.pvuv.ai/f.js" data-site={pvuvSiteId} data-api="https://in.pvuv.ai" />}
+        {analyticsLoader && <script nonce={nonce} dangerouslySetInnerHTML={{ __html: analyticsLoader }} />}
       </head>
       <body>
         <a className="skip-link" href="#main-content">Skip to content</a>

@@ -34,7 +34,7 @@ export function CalendarBoard({ title, subtitle, slots, theme, artwork = [], pub
             const inside = <>
               <time dateTime={slot.localDate}>{date}</time>
               {variant === "sample" && gift
-                ? <Image className="window-gift" src={gift.image} alt="" width={64} height={64} />
+                ? <Image className="window-gift" src={gift.image} alt="" width={64} height={64} loading="eager" decoding="async" />
                 : <span className="window-symbol" aria-hidden="true">{slot.filled ? "✦" : "·"}</span>}
               {variant === "public" && <span className="window-status">{label}</span>}
             </>;

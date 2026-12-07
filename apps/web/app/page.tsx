@@ -38,8 +38,11 @@ export default async function HomePage() {
       {site.origin && <JsonLd value={{
         "@context": "https://schema.org", "@type": "WebSite", name: site.name, url: site.origin + "/", inLanguage: site.locale,
       }} />}
-      <link rel="preload" as="image" href="/art/midnight-sky.webp" />
       <section className="home-hero">
+        <picture className="hero-backdrop" aria-hidden="true">
+          <source media="(max-width: 40rem)" srcSet="/art/midnight-sky-mobile.webp" width={720} height={440} />
+          <img src="/art/midnight-sky.webp" alt="" width={1440} height={880} fetchPriority="high" decoding="sync" />
+        </picture>
         <div className="shell hero-layout">
           <div className="hero-copy">
             <p className="overline hero-season"><span aria-hidden="true">✦</span>{festival ? `${festival.name} ${festival.year}` : "Festival countdowns"}</p>

@@ -1,5 +1,18 @@
 # 开发进度与沟通记录
 
+## 2026-12-07 PSI 移动端性能优化（目标 100 分）
+
+- 根据用户提供的 `https://festivalwithfriends.com/` PageSpeed Insights 报告（桌面 100/100/100/100，移动性能 93、LCP 3.2s、TBT 70ms），经用户确认按 P0→P1→P2 实施全套前端性能优化：
+  1. **Hero LCP 图片重构与移动响应式裁剪**：将 `.home-hero` 背景图从 CSS `background-image` 改为原生 `<picture class="hero-backdrop">` + `fetchPriority="high" decoding="sync"`，消除「发现 LCP 请求」红灯；重压缩桌面版 `midnight-sky.webp`（53.8 KB → 35.2 KB）并新增移动端 `midnight-sky-mobile.webp`（720×440，14.7 KB）。
+  2. **消除首屏渲染阻塞 CSS**：在 `apps/web/next.config.ts` 开启 `experimental: { inlineCss: true }`，将全站唯一 6 KB CSS 直接内联进 HTML `<style>`，彻底消除 152 ms 阻塞样式表请求。
+  3. **压缩 10 张礼盒图标 WebP**：统一缩放至 128×128（适配 64px 2x 渲染）并重编码为有损 WebP，10 张合计从 107.5 KB 降至 37.2 KB（直省 70.3 KB），并在 `CalendarBoard` 首页示例日历标记 `loading="eager"`。
+  4. **首屏延迟加载 GTM 与 `pvuv.ai`**：在 `apps/web/app/layout.tsx` 改用约 550 字节带逐请求 CSP `nonce` 的极简引导脚本，在用户首次交互（点击/滚动/按键）或 `load` 后 2.5 秒兜底触发动态加载 `GTM-TKWSKKHM` 与 `pvuv.ai`（`tYYmgQCZ`），私密页隔离不变。
+  5. **现代 `browserslist`**：在 `apps/web/package.json` 明确现代浏览器基线，减少旧版 JS polyfills。
+- 本地验证通过：`pnpm lint`、`pnpm typecheck`、`pnpm build`、**21 / 21 Playwright E2E（`--retries=0`）**；在相同慢 4G 移动节流条件（390×844 / 4x CPU / 150ms RTT）下实测 `pnpm perf:local`：
+  - 首页 LCP 从 **1,904–1,912 ms** 骤降至 **540–544 ms**（-71.5%），CLS 保持 **0**，交互耗时从 56 ms 降至 **32 ms**；
+  - 创建页 LCP 降至 **316–340 ms**，共享日历页 LCP 降至 **316–344 ms**，CLS 均为 **0**。
+- 生产部署：`festival-api` 版本 `40086772-d683-40fa-8ab1-c2aca2feb40e`，`festival-web` 版本 `ab400a99-91db-4a06-819e-a342a337664c`。公网实测确认无阻塞样式表、`<style>` 内联、`hero-backdrop` + `fetchpriority="high"`、延迟统计脚本带有效 `nonce` 且 `/create`/`/recover` 隔离。待用户在 Cloudflare 后台关闭重复自动注入的 Web Analytics (`beacon.min.js`) 后复测 PSI。
+
 ## 2026-12-07 录制并上线使用帮助视频
 
 - 按用户确认（方案 A），新增全自动演示视频录制与编码脚本 `scripts/record-guide-video.mjs`（`pnpm video:record`）及 macOS 原生 H.264 编码脚本 `scripts/encode-mp4.swift`，在隔离本地 workerd 上使用本机 Chrome CDP 无损录帧，生成 27.4 秒全流程操作视频：
