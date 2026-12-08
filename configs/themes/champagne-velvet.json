@@ -1,0 +1,12 @@
+{
+  "siteKey": "new-year",
+  "themeKey": "champagne-velvet",
+  "name": "Champagne Velvet",
+  "style": "velvet",
+  "description": "Deep plum velvet and sparkling rose-champagne accents for a midnight toast.",
+  "colors": {
+    "background": "#1D1426",
+    "accent": "#F3C6B4",
+    "text": "#FFF5F0"
+  }
+}

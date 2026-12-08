@@ -97,3 +97,8 @@
   - Waffo 控制台 Webhooks 页展示的公钥为纯 Base64 SPKI 字符串（不带 `-----BEGIN PUBLIC KEY-----` 头尾），`waffo-runtime.ts` 已兼容纯 Base64 与标准 PEM 两种格式。
   - 新建且未开启公开 storefront 的测试店铺，`X-Store-Slug` 匿名 GraphQL `query { store { ... } }` 会返回 `{"data":{"store":null}}`，但使用商户 RSA-SHA256 签名请求（`X-Merchant-Id` + `X-Timestamp` + `X-Signature`）查询 `store(id: $storeId)` 及调用 `/v1/actions/checkout/create-session` 均正常返回 200 并签发 `https://pancake.waffo.ai/store/<slug>/checkout/<sessionId>`。
   - 本项目在用户 Waffo 商户下使用独立隔离店铺 `Festival With Friends`（`STO_5X0W6lozgvvtloLfHElKHh`，`festival-with-friends-n8u7dtcv`），与既有线上店铺 `AI SVG & GIF Generator` 完全隔离。
+- **公网 staging 联调踩坑（2026-12-08）**：
+  - **Node 24 原生执行 `.ts` CLI 脚本**：不能从工作区 `.ts` 文件中以无扩展名相对路径（如 `./index`）导入另一个 `.ts` 文件，否则 Node 24 CLI 会报 `ERR_MODULE_NOT_FOUND`；CLI 共用的轻量校验模块（如 `products-admin.ts`）应保持自包含或显式可解析。
+  - **Waffo 实际 Webhook 事件名**：后台实测拒付事件名为 `chargeback.filed`（退款成功为 `refund.succeeded`，成交为 `order.completed`），已在 `waffo-runtime.ts` 完整覆盖。
+  - **Cloudflare Workers 免费版全账号上限 5 个 Cron Trigger**：隔离测试用 Worker（`festival-api-staging`）应移除 Cron Trigger，把配额留给生产 `festival-api`。
+  - **Node 24 请求 `workers.dev` 走本地代理**：在本机开启代理时，Node 24 原生 `fetch` 默认不读 `HTTPS_PROXY`，传 `NODE_USE_ENV_PROXY=1` 即可稳定连通 `*.workers.dev`。

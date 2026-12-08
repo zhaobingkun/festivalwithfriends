@@ -38,4 +38,10 @@ it("requires staging credentials before routing documents, API requests or asset
   expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
   const called = vi.mocked(webWorker.fetch).mock.calls[0][0];
   expect(called.headers.has("Authorization")).toBe(false);
+
+  // Payment webhooks bypass staging Basic Auth only when PAYMENTS_ENABLED is explicitly true and method is POST.
+  expect((await stagingWorker.fetch(new Request(`https://${hostname}/api/v1/payments/webhook`, { method: "POST" }), config, context)).status).toBe(401);
+  const webhookEnv = { ...config, PAYMENTS_ENABLED: true };
+  expect((await stagingWorker.fetch(new Request(`https://${hostname}/api/v1/payments/webhook`, { method: "GET" }), webhookEnv, context)).status).toBe(401);
+  expect((await stagingWorker.fetch(new Request(`https://${hostname}/api/v1/payments/webhook`, { method: "POST" }), webhookEnv, context)).status).toBe(200);
 });

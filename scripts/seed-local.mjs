@@ -8,6 +8,9 @@ import midnight from "../configs/themes/midnight-gold.json" with { type: "json" 
 
 import fireworks from "../configs/themes/fireworks-night.json" with { type: "json" };
 import winter from "../configs/themes/winter-silver.json" with { type: "json" };
+import aurora from "../configs/themes/aurora-frost.json" with { type: "json" };
+import crimson from "../configs/themes/crimson-lantern.json" with { type: "json" };
+import champagne from "../configs/themes/champagne-velvet.json" with { type: "json" };
 import rose from "../configs/themes/rose-letter.json" with { type: "json" };
 import giftCatalog from "../configs/gifts/new-year.json" with { type: "json" };
 
@@ -59,7 +62,7 @@ const configuredSites = stagingSql
   ? sites.filter(({ siteKey }) => siteKey === newYear.siteKey).map((site) => ({ ...site, hostnames: [stagingHostname] }))
   : sites;
 const validSites = configuredSites.map((site) => siteConfig.parse(site));
-const validThemes = [midnight, fireworks, winter, ...(values.validation ? [rose] : [])]
+const validThemes = [midnight, fireworks, winter, aurora, crimson, champagne, ...(values.validation ? [rose] : [])]
   .map((theme) => themeConfig.parse(theme));
 const festivals = [newYear, ...(values.validation ? [valentine] : [])].map((item) => festivalConfig.parse({
   ...item, giftCatalog: Object.fromEntries(item.giftTypes.map((key) => [key, giftCatalog[key]])),

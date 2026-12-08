@@ -15,7 +15,7 @@ test("fits 320px and 390px, shows every theme and wrapping, and has visible keyb
     await noHorizontalScroll(page);
     await page.goto("/themes");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Calendar themes");
-    await expect(page.getByRole("link", { name: /Use this theme/ })).toHaveCount(3);
+    await expect(page.getByRole("link", { name: /Use this theme/ })).toHaveCount(6);
     await expect(page.locator(".gift-gallery li")).toHaveCount(10);
     await noHorizontalScroll(page);
   }

@@ -50,11 +50,14 @@ export const festivalConfig = z.object({
   { path: ["giftCatalog"], message: "The artwork catalog must match the allowed wrapping keys." })
   .transform((festival) => ({ ...festival, themeKeys: festival.themeKeys ?? [festival.theme] }));
 
+export const themeStyle = z.enum(["classic", "aurora", "lantern", "velvet"]);
+
 export const themeConfig = z.object({
   siteKey: configKey,
   themeKey: configKey,
   name: z.string().min(1).max(80),
   description: z.string().max(160).optional(),
+  style: themeStyle.optional(),
   colors: z.object({
     background: z.string().regex(/^#[0-9a-f]{6}$/i),
     accent: z.string().regex(/^#[0-9a-f]{6}$/i),

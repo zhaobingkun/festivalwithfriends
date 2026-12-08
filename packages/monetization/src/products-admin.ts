@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { featureKeySchema, waffoProductIdSchema } from "./index";
 
+const featureKeySchema = z.string().max(128).regex(/^[a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+$/);
+const waffoProductIdSchema = z.string().regex(/^PROD_[A-Za-z0-9]{1,120}$/);
 const actorSchema = z.string().regex(/^[a-zA-Z0-9._@-]{1,100}$/);
 const productKeySchema = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/);
 const currencySchema = z.string().regex(/^[A-Z]{3}$/);

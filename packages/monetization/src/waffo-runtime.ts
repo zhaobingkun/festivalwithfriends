@@ -320,6 +320,7 @@ const lifecycleEventMap: Record<string, "cancelled" | "refunded" | "disputed"> =
   "order.disputed": "disputed",
   "dispute.created": "disputed",
   "chargeback.created": "disputed",
+  "chargeback.filed": "disputed",
 };
 
 export function parseWaffoWebhookEvent(

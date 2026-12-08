@@ -5,6 +5,10 @@ const origin = "http://127.0.0.1:8793";
 test.use({ javaScriptEnabled: false });
 
 test("completes hosted Waffo checkout from the owner page and unlocks the paid theme via signed webhook", async ({ page }) => {
+  await page.goto(`${origin}/themes`);
+  await expect(page.getByRole("heading", { name: "Premium edition themes" })).toBeVisible();
+  await expect(page.getByText("$2.99")).toBeVisible();
+
   const response = await page.request.post(`${origin}/api/v1/calendars`, {
     headers: { Origin: origin },
     data: {

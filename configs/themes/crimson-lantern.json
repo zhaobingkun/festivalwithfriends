@@ -1,0 +1,12 @@
+{
+  "siteKey": "new-year",
+  "themeKey": "crimson-lantern",
+  "name": "Crimson Lantern",
+  "style": "lantern",
+  "description": "Velvet crimson and warm lantern gold crafted for cozy festive gatherings.",
+  "colors": {
+    "background": "#2A0C16",
+    "accent": "#F7B96B",
+    "text": "#FFF3E8"
+  }
+}

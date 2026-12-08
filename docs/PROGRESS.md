@@ -1,5 +1,20 @@
 # 开发进度与沟通记录
 
+## 2026-12-08 新增首批 3 套高级新年主题与公网 Waffo Test Mode 全链路验收
+
+- 在等待 Waffo 商业资质审核期间，按用户确认连续完成两项高价值交付（线上生产 `https://festivalwithfriends.com` 与 `festival-prod` 保持全站免费未受影响）：
+  1. **首批 3 套高级新年限定主题（零图片、零额外客户端 JS，保留原 3 套为基础免费款）**：
+     - 扩展 `packages/festival-config/src/index.ts` 与目录接口，为 `themeConfig` 新增可选 `style`（`classic` / `aurora` / `lantern` / `velvet`）。
+     - 新增 3 套纯 CSS 氛围质感高级主题：`configs/themes/aurora-frost.json`（**Aurora Frost**，极光冰韵）、`configs/themes/crimson-lantern.json`（**Crimson Lantern**，朱红灯笼）、`configs/themes/champagne-velvet.json`（**Champagne Velvet**，香槟丝绒）；更新 `configs/festivals/new-year-2027.json` 至 `version: 3`（老日历沿用原快照，新日历自动获得 6 套主题能力）与 `scripts/seed-local.mjs`。
+     - 升级 `apps/web/components/theme-cards.tsx`、`apps/web/components/calendar-board.tsx`、`apps/web/app/themes/page.tsx` 与 `apps/web/app/site.css`：在 `FREE` 模式下全部 6 套主题均可直接试用；切至 `HYBRID`/`PAID_ONLY` 后，收费主题自动归入 `/themes` 页的 **Premium edition themes** 分区并展示价格徽章与升级引导。
+  2. **公网隔离 staging 环境 Waffo Test Mode 全链路真卡与退款验收**：
+     - 升级 `apps/web/staging-worker.ts`（并补充 `tests/staging-worker.test.ts`）：仅在 `PAYMENTS_ENABLED=true` 时放行 `POST /api/v1/payments/webhook` 穿透 Basic Auth 直达 API RSA 验签，其余页面、资产和 API 维持 Basic Auth 保护。
+     - 修复实战发现的两处细节：`packages/monetization/src/products-admin.ts` 改为自包含正则校验以原生兼容 Node 24 CLI 执行；`packages/monetization/src/waffo-runtime.ts` 补齐 Waffo 实际拒付事件名 `chargeback.filed`。
+     - 对隔离 `festival-staging` D1 应用 `0004` / `0005` 迁移，注入 Test Mode Secrets，并通过 `scripts/products-ops.mjs upsert --remote` 实测录入 `Winter Silver`（`PROD_0Ksm33UDkwzLZNWAltSuIn`，\$2.99 USD，商品 ID `a4817250-db7d-4b41-beed-b80688c8955b`，审计 ID `6497517b-1cd7-4e50-ae80-e7deb6ab8cfd`）。
+     - 部署隔离测试双 Worker（`festival-api-staging` `a4e03685-0d35-486d-8b78-83e04b11fa17`，`festival-web-staging` `6d62947c-5246-4437-ae73-f17bce58582a`），在 Waffo Test Mode 登记测试 Webhook `5cf21e4a-3604-4176-8ba7-14e3433aa5b5`（`https://festival-web-staging.bingkun-zhao.workers.dev/api/v1/payments/webhook`）。
+     - 完成真实全链路验收：创建 `aurora-frost` 测试日历 `dYMv7nZUOT2M38dgZDg3Zg` → 调 Waffo 签发真实 Test Mode 收银台 → 用户完成测试付款 → Waffo `order.completed`（`PAY_3gHsYX0WcWWDCjQhVooiia`）**1 次投递返回 HTTP 200**，订单 `ee51e04d-2fa4-40eb-972c-dd1be4cea426`（渠道号 `ORD_7hrsTbqYeAbSLUbGuKDWD6`）自动变为 `paid` 并解锁切换 `winter-silver`（200 OK）→ Waffo Test Mode 后台发起全额退款 → `refund.succeeded`（`REF_5Q3ixbEA6QJtGIVnGyP3Kl`）**1 次投递返回 HTTP 200**，订单变为 `refunded`、保留历史公开展示、切回免费主题后再选已退款主题被拒（`403 PAYMENT_DISABLED`），最后清理测试日历。
+- 回归验证：`pnpm lint`、`pnpm typecheck`、`pnpm build`、**84 / 84 Vitest**、**22 / 22 Playwright E2E（`--retries=0`）** 及 `pnpm smoke:launch:local` 全部通过。
+
 ## 2026-12-07 补齐阶段 3 付费、退款与支付隐私条款文案
 
 - 按用户要求补齐面向 Waffo Pancake 商户商业资质审核与用户透明披露的站内合规条款（保持当前全站免费态不受影响、无新增客户端 JS）：

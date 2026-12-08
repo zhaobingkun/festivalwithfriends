@@ -2,7 +2,7 @@
   "siteKey": "new-year",
   "festivalKey": "new-year",
   "year": 2027,
-  "version": 2,
+  "version": 3,
   "startDate": "2026-12-25",
   "endDate": "2027-01-01",
   "unlockMode": "daily",
@@ -25,6 +25,9 @@
   "themeKeys": [
     "midnight-gold",
     "fireworks-night",
-    "winter-silver"
+    "winter-silver",
+    "aurora-frost",
+    "crimson-lantern",
+    "champagne-velvet"
   ]
 }

@@ -1,0 +1,12 @@
+{
+  "siteKey": "new-year",
+  "themeKey": "aurora-frost",
+  "name": "Aurora Frost",
+  "style": "aurora",
+  "description": "Northern-lights emerald glow over deep pine skies for a luminous winter countdown.",
+  "colors": {
+    "background": "#0B2027",
+    "accent": "#6BF0C6",
+    "text": "#ECFFF9"
+  }
+}

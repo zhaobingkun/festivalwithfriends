@@ -181,9 +181,36 @@ input:user-invalid, textarea:user-invalid { border-color: #ffaaad; }
 .swatch-cells { position: absolute; inset: auto auto .75rem; display: inline-flex; gap: .3rem; }
 .swatch-cells i { width: .28rem; height: .28rem; rotate: 45deg; background: var(--theme-accent); opacity: .74; }
 .theme-card-body { padding: 1rem 1.15rem; display: flex; flex-direction: column; gap: .36rem; flex: 1; }
-.theme-card-body > strong { font-family: var(--display); font-size: 1.48rem; line-height: 1; font-weight: 600; }
-.theme-card-body > span:not(.text-link) { color: var(--muted); font-size: .9rem; }
+.theme-card-heading { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
+.theme-card-heading > strong { font-family: var(--display); font-size: 1.48rem; line-height: 1.05; font-weight: 600; color: var(--paper); }
+.theme-price-badge {
+  flex: none; padding: .18rem .52rem; border-radius: 999px; border: 1px solid #755e52;
+  color: var(--gold); background: #18203a; font-size: .78rem; font-weight: 700; letter-spacing: .02em;
+}
+.theme-card-body > span:not(.text-link):not(.theme-card-heading) { color: var(--muted); font-size: .9rem; }
 .theme-card-body .text-link { margin-top: auto; min-height: 42px; }
+
+.calendar-board[data-theme-style="aurora"] .board-inner,
+.theme-swatch[data-theme-style="aurora"] {
+  background:
+    radial-gradient(ellipse at 18% 12%, color-mix(in srgb, var(--theme-accent) 28%, transparent), transparent 56%),
+    radial-gradient(ellipse at 86% 20%, #5ea9ff29, transparent 52%),
+    linear-gradient(165deg, color-mix(in srgb, var(--theme-ink) 88%, #103c42), var(--theme-ink));
+}
+.calendar-board[data-theme-style="lantern"] .board-inner,
+.theme-swatch[data-theme-style="lantern"] {
+  background:
+    radial-gradient(circle at 22% 8%, color-mix(in srgb, var(--theme-accent) 30%, transparent), transparent 44%),
+    radial-gradient(circle at 78% 8%, color-mix(in srgb, var(--theme-accent) 26%, transparent), transparent 44%),
+    linear-gradient(180deg, color-mix(in srgb, var(--theme-ink) 84%, #521322), var(--theme-ink));
+}
+.calendar-board[data-theme-style="velvet"] .board-inner,
+.theme-swatch[data-theme-style="velvet"] {
+  background:
+    radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--theme-accent) 26%, transparent), transparent 58%),
+    radial-gradient(circle at 85% 88%, color-mix(in srgb, var(--theme-accent) 16%, transparent), transparent 46%),
+    linear-gradient(155deg, color-mix(in srgb, var(--theme-ink) 84%, #352148), var(--theme-ink));
+}
 .reading-panel { border-bottom: 1px solid var(--line); }
 .two-column-copy { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem 2.35rem; margin-top: 1rem; }
 .two-column-copy h3 { margin-bottom: .55rem; }

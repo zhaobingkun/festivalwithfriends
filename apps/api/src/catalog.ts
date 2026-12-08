@@ -23,7 +23,10 @@ export async function getCatalog(db: D1Database, siteId: string, siteKey: string
   const availableThemes = themeRows.flatMap((row) => {
     const config = parseConfig(row.configJson, themeConfig);
     return config?.siteKey === siteKey && config.themeKey === row.themeKey
-      ? [{ row, public: { id: config.themeKey, name: config.name, description: config.description, colors: config.colors } }]
+      ? [{ row, public: {
+        id: config.themeKey, name: config.name, description: config.description, colors: config.colors,
+        ...(config.style && { style: config.style }),
+      } }]
       : [];
   });
   const themeKeys = new Set(availableThemes.map(({ public: theme }) => theme.id));
@@ -74,5 +77,8 @@ export async function getStoredTheme(db: D1Database, siteId: string, themeId: st
 
 export function storedThemePresentation(configJson: string | null | undefined) {
   const config = configJson ? parseConfig(configJson, themeConfig) : undefined;
-  return config && { id: config.themeKey, name: config.name, description: config.description, colors: config.colors };
+  return config && {
+    id: config.themeKey, name: config.name, description: config.description, colors: config.colors,
+    ...(config.style && { style: config.style }),
+  };
 }

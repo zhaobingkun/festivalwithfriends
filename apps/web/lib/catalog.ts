@@ -2,6 +2,7 @@ export type Theme = {
   id: string;
   name: string;
   description?: string;
+  style?: "classic" | "aurora" | "lantern" | "velvet";
   colors: { background: string; accent: string; text: string };
 };
 
@@ -22,7 +23,12 @@ export type Festival = {
   limits: { maxGiftsPerVisitor: number; maxMessageLength: number };
 };
 
-export type Feature = { key: string; enabled: boolean; allowed: boolean };
+export type Feature = {
+  key: string;
+  enabled: boolean;
+  allowed: boolean;
+  effectivePrice?: { amountMinor: number; currency: string };
+};
 
 export type Verification = { siteKey: string | null };
 

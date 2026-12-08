@@ -20,7 +20,12 @@ export function CalendarBoard({ title, subtitle, slots, theme, artwork = [], pub
   } as CSSProperties : undefined;
 
   return (
-    <section className={`calendar-board calendar-board--${variant}`} style={colors} aria-label={title}>
+    <section
+      className={`calendar-board calendar-board--${variant}`}
+      data-theme-style={theme?.style}
+      style={colors}
+      aria-label={title}
+    >
       <div className="board-inner">
         <div className="board-header">
           <p className="overline">{subtitle}</p>
