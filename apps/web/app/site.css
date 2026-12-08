@@ -382,6 +382,7 @@ input:user-invalid, textarea:user-invalid { border-color: #ffaaad; }
 }
 
 .share-tools { margin-block: 1.1rem; }
+.share-quick { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .65rem; }
 .share-options { border-top: 1px solid var(--line); margin-top: .7rem; }
 .share-options summary { color: var(--gold); cursor: pointer; padding-block: .65rem; }
 .share-options nav { display: flex; flex-wrap: wrap; gap: .4rem; }

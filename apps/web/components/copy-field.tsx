@@ -3,7 +3,7 @@
 import { useId, useRef, useState } from "react";
 
 export function CopyField({ label, value, share }: {
-  label: string; value: string; share?: { title: string; onClick: () => void };
+  label: string; value: string; share?: { title: string; text?: string; onClick: () => void };
 }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -23,7 +23,7 @@ export function CopyField({ label, value, share }: {
   async function nativeShare() {
     if (!share) return;
     share.onClick();
-    const data = { title: share.title, url: value };
+    const data = { title: share.title, ...(share.text && { text: share.text }), url: value };
     try {
       if (navigator.share && (!navigator.canShare || navigator.canShare(data))) {
         await navigator.share(data);

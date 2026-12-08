@@ -209,11 +209,25 @@ test("shares only the public link and downloads a local SVG across small viewpor
   });
   await page.getByRole("button", { name: "Share link" }).click();
   expect(await page.evaluate("JSON.parse(sessionStorage.getItem('test-native-share'))")).toEqual({
-    title: "Festival With Friends", url: shareUrl,
+    title: "Festival With Friends",
+    text: "Leave a surprise wish on my countdown calendar — I can’t open it until its date!",
+    url: shareUrl,
   });
+  const quickLinks = page.getByRole("navigation", { name: "Quick share with friends" }).getByRole("link");
+  await expect(quickLinks).toHaveCount(3);
+  for (const link of await quickLinks.all()) {
+    const href = await link.getAttribute("href");
+    expect(decodeURIComponent(href!)).toContain(shareUrl);
+    expect(decodeURIComponent(href!)).not.toContain(recovery);
+  }
+  await expect(page.getByRole("navigation", { name: "Quick share with friends" }).getByRole("link", { name: "Email" }))
+    .toHaveAttribute("href", /^mailto:\?subject=/);
+  await expect(page.getByRole("navigation", { name: "Quick share with friends" }).getByRole("link", { name: "Text / SMS" }))
+    .toHaveAttribute("href", /^sms:\?&body=/);
+  await expect(page.getByRole("button", { name: "Copy invite message" })).toBeVisible();
   await page.getByText("More ways to share").click();
   const destinations = page.getByRole("navigation", { name: "Share on social media" }).getByRole("link");
-  await expect(destinations).toHaveCount(4);
+  await expect(destinations).toHaveCount(3);
   for (const link of await destinations.all()) {
     const href = await link.getAttribute("href");
     expect(decodeURIComponent(href!)).toContain(shareUrl);

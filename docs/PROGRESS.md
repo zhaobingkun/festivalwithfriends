@@ -1,5 +1,15 @@
 # 开发进度与沟通记录
 
+## 2026-12-08 升级一键分享体验并同步上线新版无 127.0.0.1 操作视频
+
+- **重录干净版操作视频**：用户指出原版操作视频中出现本地 `127.0.0.1` 地址；升级 `scripts/record-guide-video.mjs` 在网络响应层拦截重写 `/create` Server Action、`/api/v1/calendars/*/poster` 海报数据与 `/manage/*` 页面中的本地地址，重录 27.5 秒 1280×720 MP4（1,682 KiB）与封面/字幕并抽帧确认全片及邀请海报 SVG 全部显示 `https://festivalwithfriends.com`。
+- **一键分享体验升级（`apps/web/components/share-tools.tsx`、`apps/web/components/copy-field.tsx`、`apps/web/app/site.css`）**：
+  - 将高频发送入口直接外露在分享输入框下方：**WhatsApp**、**Text / SMS**（`sms:?&body=`）、**Email**（`mailto:?subject=&body=`）与 **Copy invite message**（一键复制带自然英文邀请语的完整话术）。
+  - 所有聊天、短信、邮件与系统原生 `navigator.share` 均自动预填自然邀请语 + 公开日历链接（绝不含私密备注或恢复链接），Telegram / X / Facebook 与邀请海报继续保留在 `More ways to share` 折叠区。
+- **验证与正式发布**：`pnpm lint`、`pnpm typecheck`、`pnpm build` 及 `tests/e2e/publication.spec.ts`（3/3，含 `mailto:`、`sms:`、预填邀请语与 320px 零横向滚动校验）全部通过；经用户确认后执行 `scripts/deploy-production.mjs --apply` 正式上线：
+  - `festival-api` 版本：`590010d0-229a-4a67-866f-e59c8932d93b`
+  - `festival-web` 版本：`e7495eb5-b330-424c-85a7-403a3b509bb7`（同步上传新版 `/video/how-it-works.mp4`、封面图与 `.vtt` 字幕）
+
 ## 2026-12-08 Waffo Pancake 商业资质过审与首批 3 套高级主题正式上线生产
 
 - Waffo Pancake 独立店铺 `Festival With Friends`（`STO_5X0W6lozgvvtloLfHElKHh`，`festival-with-friends-n8u7dtcv`）商业资质审核通过（5/5 支付方式已开通：Visa/Mastercard、Apple Pay、Google Pay、微信支付、支付宝）。
