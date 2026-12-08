@@ -127,6 +127,37 @@ try {
   try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
     const page = await context.newPage();
+    const publicDomain = "https://festivalwithfriends.com";
+    let recordedSlug = "";
+
+    // Rewrite display URLs at the network layer so 127.0.0.1 never appears in any frame, input, or SVG poster.
+    await page.route("**/create*", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      const response = await route.fetch();
+      let body = await response.text();
+      const slugMatch = body.match(/\/c\/([a-zA-Z0-9_-]{22})/);
+      if (slugMatch) recordedSlug = slugMatch[1];
+      body = body
+        .replace(new RegExp(`${baseUrl.replaceAll(".", "\\.")}/recover[^"\\s<\\\\]*`, "g"), `${publicDomain}/recover#token=••••••••••••`)
+        .replaceAll(`${baseUrl}/c/`, `${publicDomain}/c/`);
+      await route.fulfill({ response, body });
+    });
+    await page.route("**/api/v1/calendars/*/poster", async (route) => {
+      const response = await route.fetch();
+      const json = await response.json();
+      if (typeof json?.data?.url === "string") {
+        json.data.url = json.data.url.replace(baseUrl, publicDomain);
+      }
+      await route.fulfill({ response, json });
+    });
+    await page.route("**/manage/*", async (route) => {
+      if (route.request().method() !== "GET") return route.continue();
+      const response = await route.fetch();
+      const contentType = response.headers()["content-type"] ?? "";
+      if (!contentType.includes("text/html")) return route.fulfill({ response });
+      const html = (await response.text()).replaceAll(`${baseUrl}/c/`, `${publicDomain}/c/`);
+      await route.fulfill({ response, body: html });
+    });
 
     // Load homepage cleanly first and capture poster image
     await page.goto(baseUrl, { waitUntil: "load" });
@@ -188,11 +219,11 @@ try {
     await form.getByRole("textbox", { name: "Calendar title" }).pressSequentially("Alex’s 2027 Countdown", { delay: 42 });
     await page.waitForTimeout(450);
 
-    // Preview themes live
-    await page.getByRole("radio", { name: "Fireworks Night" }).click();
+    // Preview themes live (including Aurora Frost)
+    await page.getByRole("radio", { name: "Aurora Frost" }).click();
     await page.waitForTimeout(800);
     await page.getByRole("radio", { name: "Winter Silver" }).click();
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(750);
     await page.getByRole("radio", { name: "Midnight Gold" }).click();
     await page.waitForTimeout(550);
 
@@ -202,22 +233,18 @@ try {
     await form.getByRole("button", { name: "Create my calendar" }).click();
     await page.getByRole("heading", { level: 1, name: "Your calendar is ready" }).waitFor();
 
-    // Read real local URLs before replacing display text with the public production domain
-    const publicUrl = await page.getByRole("textbox", { name: "Public calendar link" }).inputValue();
-    const manageHref = await page.getByRole("link", { name: "Manage calendar" }).getAttribute("href");
-    const manageUrl = new URL(manageHref, baseUrl).href;
+    // Verify no 127.0.0.1 appears in any visible input or text
+    const leakedLocalUrl = await page.evaluate(() => {
+      const inputs = [...document.querySelectorAll("input")].map((el) => el.value).join("\n");
+      return inputs.includes("127.0.0.1") || document.body.innerText.includes("127.0.0.1");
+    });
+    if (leakedLocalUrl) throw new Error("Local 127.0.0.1 URL leaked into walkthrough frame.");
+    if (process.env.GUIDE_VIDEO_CHECK_DIR) {
+      await page.screenshot({ path: join(process.env.GUIDE_VIDEO_CHECK_DIR, "ready-check.png") });
+    }
 
-    // Show clean production domain and masked recovery link for the walkthrough recording
-    await page.evaluate((localOrigin) => {
-      for (const input of document.querySelectorAll("input[readonly]")) {
-        if (!(input instanceof HTMLInputElement)) continue;
-        if (input.value.includes("/recover#")) {
-          input.value = "https://festivalwithfriends.com/recover#token=••••••••••••";
-        } else if (input.value.startsWith(localOrigin)) {
-          input.value = input.value.replace(localOrigin, "https://festivalwithfriends.com");
-        }
-      }
-    }, baseUrl);
+    const publicUrl = `${baseUrl}/c/${recordedSlug}`;
+    const manageUrl = `${baseUrl}/manage/${recordedSlug}`;
     markCue("Step 2: Save your private recovery link, then share the public link or poster.");
     await showBadge(page, "Step 2", "Save your private recovery link & share your public calendar");
     await page.waitForTimeout(2100);
@@ -233,6 +260,9 @@ try {
     await posterBtn.click();
     await page.getByRole("img", { name: /Invitation poster/i }).waitFor();
     await page.getByRole("img", { name: /Invitation poster/i }).scrollIntoViewIfNeeded();
+    if (process.env.GUIDE_VIDEO_CHECK_DIR) {
+      await page.screenshot({ path: join(process.env.GUIDE_VIDEO_CHECK_DIR, "poster-check.png") });
+    }
     await showBadge(page, "Step 2", "Download a local invitation poster for group chats & stories");
     await page.waitForTimeout(2400);
 
