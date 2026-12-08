@@ -1,5 +1,28 @@
 # 开发进度与沟通记录
 
+## 2026-12-08 Waffo Pancake 商业资质过审与首批 3 套高级主题正式上线生产
+
+- Waffo Pancake 独立店铺 `Festival With Friends`（`STO_5X0W6lozgvvtloLfHElKHh`，`festival-with-friends-n8u7dtcv`）商业资质审核通过（5/5 支付方式已开通：Visa/Mastercard、Apple Pay、Google Pay、微信支付、支付宝）。
+- 经用户明确确认首批 3 套高级新年主题统一定价 **\$2.99 USD** 并授权正式发布，完成全套生产上线（保留原有 3 套基础主题及全部 10 种礼盒、5 种动画、海报共 19 项核心功能免费，广告保持关闭）：
+  1. **Waffo Pancake Live Mode 配置**：
+     - 创建 3 个正式一次性商品（`US$2.99`，销售中）：
+       - **Aurora Frost Theme**：`PROD_3PP0gOHkyvLxQzzaHgqQjS`
+       - **Crimson Lantern Theme**：`PROD_15pyHb5MxcLfIVbS3tOJHZ`
+       - **Champagne Velvet Theme**：`PROD_5xsZaIpOXXqDvsz1DXVDGF`
+     - 注册生产 Webhook `67c81e1e-a700-4740-9f1c-542d0dc93d17`（`https://festivalwithfriends.com/api/v1/payments/webhook`，RAW，21/21 事件）。
+     - 创建专属生产密钥 `live_festival_with_friends`（未触碰既有项目密钥），核验 `https://api.waffo.ai` Live `prodEnabled: true` 与 3 个商品均匹配后，将 `WAFFO_MERCHANT_PRIVATE_KEY` 与 `WAFFO_WEBHOOK_PUBLIC_KEY` 直接写入 `festival-api` Wrangler Secrets，并备份至本机忽略权限 `0600` 的 `.wrangler/production/waffo-live.env`。
+  2. **生产 D1 `festival-prod` 更新**：
+     - 导入 3 套高级主题与 `new-year-2027` v3（老日历沿用 v2 快照不受影响），切换站点模式为 `PAID_ONLY`（保留 19 项免费、广告关闭），写入 3 条付费功能策略及 `audit_logs`。
+     - 通过 `scripts/products-ops.mjs upsert --remote` 录入全部 3 条正式 Waffo 商品映射（均生成审计日志）。
+  3. **生产双 Worker 发布**：
+     - 更新 `.wrangler/production/api.json` 与 `.wrangler/production/web.json` 开启 `PAYMENTS_ENABLED: true` + `WAFFO_MODE: "live"`，经 `scripts/deploy-production.mjs --apply` 全部门禁预检通过后发布：
+       - `festival-api` 版本：`cc31ca2f-e9aa-483b-8ed9-c822ef22dfa8`（71 ms 启动）
+       - `festival-web` 版本：`cc6915bf-b1a3-482c-914b-3f3d12dd06bb`（85 ms 启动）
+  4. **公网生产实测 `https://festivalwithfriends.com` 全部通过（无扣款）**：
+     - `/api/v1/site/config`：`monetizationMode: "PAID_ONLY"`、19 项核心免费、3 套高级主题均显示 `$2.99 USD` 付费、广告关闭。
+     - `/themes`：正常呈现 3 套免费主题 + **Premium edition themes** 分区及 `$2.99` 价格徽章。
+     - `POST /api/v1/payments/webhook`（无签名）返回 `401 INVALID_SIGNATURE`；未付费切换高级主题返回 `403`；创建合成冒烟日历并调 `POST /api/v1/orders` 成功签发真实 `https://pancake.waffo.ai/store/festival-with-friends-n8u7dtcv/checkout/...` Live 托管收银台 URL，随后已删除冒烟日历。
+
 ## 2026-12-08 新增首批 3 套高级新年主题与公网 Waffo Test Mode 全链路验收
 
 - 在等待 Waffo 商业资质审核期间，按用户确认连续完成两项高价值交付（线上生产 `https://festivalwithfriends.com` 与 `festival-prod` 保持全站免费未受影响）：
