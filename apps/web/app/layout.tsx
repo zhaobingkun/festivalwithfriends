@@ -61,6 +61,14 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             <div className="footer-brand">
               <p>Festival With Friends</p>
               <p className="footer-credit">An independent site inspired by <a href="https://adventwithfriends.com/" target="_blank" rel="noopener noreferrer">Advent With Friends</a>.</p>
+              <p className="footer-credit">
+                Featured on{" "}
+                <a href="https://twelve.tools" target="_blank" rel="noopener">Twelve Tools</a>
+                {" · "}
+                <a href="https://neeed.directory/products/festival-with-friends?utm_source=festival-with-friends" target="_blank" rel="noopener">Neeed</a>
+                {" · "}
+                <a href="https://thesaasdir.com/product/festival-with-friends?ref=badge" target="_blank" rel="noopener">TheSaaSDir</a>
+              </p>
             </div>
             <nav aria-label="Footer">
               <a href="/recover">Recover a calendar</a><a href="/faq">FAQ</a><a href="/about">About</a>

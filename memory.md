@@ -102,3 +102,8 @@
   - **Waffo 实际 Webhook 事件名**：后台实测拒付事件名为 `chargeback.filed`（退款成功为 `refund.succeeded`，成交为 `order.completed`），已在 `waffo-runtime.ts` 完整覆盖。
   - **Cloudflare Workers 免费版全账号上限 5 个 Cron Trigger**：隔离测试用 Worker（`festival-api-staging`）应移除 Cron Trigger，把配额留给生产 `festival-api`。
   - **Node 24 请求 `workers.dev` 走本地代理**：在本机开启代理时，Node 24 原生 `fetch` 默认不读 `HTTPS_PROXY`，传 `NODE_USE_ENV_PROXY=1` 即可稳定连通 `*.workers.dev`。
+
+## 目录外链与回链校验经验（2026-12-14）
+
+- `apps/web/response-security.ts` 实行严格 CSP（`img-src 'self'`），且 `tests/e2e/publication.spec.ts` 断言页面加载零外域请求（`outsideRequests === []`）。站内添加目录回链应优先采用页脚纯 HTML `<a href="..." target="_blank" rel="noopener">` 文字链接，避免引入第三方外链 `<img>` 徽章破坏 CSP、测试或 PageSpeed 100/100。
+- 实测不同高 DR 免费目录的校验差异：**Twelve Tools (DR 85)** 接受纯文字 `<a>` 回链并即时验证上线；**Neeed (DR 76)** 免费提交即刻上线（初始 `nofollow`），但升级 `dofollow` 的 `Verify Badge` 严格要求完整 `<img>` 徽章片段；**TheSaaSDir (DR 73)** 仅靠自动爬虫约每 3 天复检；**Fazier (DR 86)** 硬性要求 Ahrefs DR > 0，须待站点脱离 DR 0 后再提交。

@@ -1,5 +1,27 @@
 # 开发进度与沟通记录
 
+## 2026-12-14 首批高 DR 免费目录外链提交、页脚回链上线与验证
+
+- 排查用户反馈的 Ahrefs DR 仍为 0 问题：现有外链多为低质 `.xyz`/`.top` 垃圾目录（单页 800+ 导出链接），权重几乎为 0 且有垃圾外链风险；转而聚焦高 DR 免费产品目录获取干净初始权重。
+- **首批 4 个高 DR 目录提交与核验（全程仅选免费方案，零付费）**：
+  1. **Twelve Tools (DR 85)**：**验证通过并正式上线**（`https://twelve.tools/festivalwithfriends`，`Verified`、`Productivity` 分类），通过首页/全站页脚纯文字链接 `https://twelve.tools` 一次验过。
+  2. **Neeed Directory (DR 76)**：**已免费上线**（`https://neeed.directory/products/festival-with-friends`，`Freemium` / `Community`）；点击 `Verify Badge` 实测纯文字 `<a>` 未能升级为 `dofollow`（提示需完整 `<img>` 徽章片段），当前保持在线 `nofollow`。
+  3. **TheSaaSDir (DR 73)**：**已提交保存**（目标页 `https://thesaasdir.com/product/festival-with-friends/`，回链截止 2027-01-04），无手动验证按钮，由平台爬虫每约 3 天自动回检并邮件通知 `support@festivalwithfriends.com`。
+  4. **Fazier (DR 86)**：暂缓提交——平台免费发布页硬性要求 Ahrefs DR > 0、3 条社区评论与徽章，待本批目录把 DR 提升至 > 0 后再提交。
+- **页脚回链改动与生产发布**：
+  - 在 `apps/web/app/layout.tsx` 页脚新增一行纯文字 `Featured on` 回链（零外部图片、零额外客户端 JS，不放宽 CSP、保持 PageSpeed 100/100）。
+  - 验证通过：`pnpm lint`、`pnpm typecheck`、`pnpm build`、`tests/e2e/publication.spec.ts`（3/3，含 `outsideRequests === []` 与 320/390/1440 宽度零横向滚动）。
+  - 经用户确认后执行 `scripts/deploy-production.mjs --apply` 部署生产：
+    - `festival-api` 版本：`faad0348-b9cb-4263-b29b-2ed31277950c`
+    - `festival-web` 版本：`86f29b87-6dc6-4e36-bee7-5abe3477bf9e`
+  - 线上实测 `https://festivalwithfriends.com/` 原始 HTML 已包含全部 3 条页脚回链。
+
+## 2026-12-09 提交站点至 Bing Webmaster Tools
+
+- 用户从 Google Search Console 导入 `https://festivalwithfriends.com/` 后，已在 Bing Webmaster Tools 完成 Sitemap 与核心公开页提交：
+  - **Sitemap**：提交 `https://festivalwithfriends.com/sitemap.xml`，首次抓取即返回 **`Success`**，发现 **10** 个 URL，**0** 错误、**0** 警告。
+  - **URL Submission**：批量提交全部 **10 / 10** 个规范公开索引页（`/`、`/new-year`、`/new-year-countdown-calendar`、`/themes`、`/how-it-works`、`/faq`、`/about`、`/contact`、`/privacy`、`/terms`，未提交任何私密路由），均显示提交成功。
+
 ## 2026-12-08 升级一键分享体验并同步上线新版无 127.0.0.1 操作视频
 
 - **重录干净版操作视频**：用户指出原版操作视频中出现本地 `127.0.0.1` 地址；升级 `scripts/record-guide-video.mjs` 在网络响应层拦截重写 `/create` Server Action、`/api/v1/calendars/*/poster` 海报数据与 `/manage/*` 页面中的本地地址，重录 27.5 秒 1280×720 MP4（1,682 KiB）与封面/字幕并抽帧确认全片及邀请海报 SVG 全部显示 `https://festivalwithfriends.com`。
