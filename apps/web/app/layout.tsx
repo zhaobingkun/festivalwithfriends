@@ -67,7 +67,15 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
                 {" · "}
                 <a href="https://neeed.directory/products/festival-with-friends?utm_source=festival-with-friends" target="_blank" rel="noopener">Neeed</a>
                 {" · "}
-                <a href="https://thesaasdir.com/product/festival-with-friends?ref=badge" target="_blank" rel="noopener">TheSaaSDir</a>
+                <a href="https://thesaasdir.com/product/festival-with-friends?ref=badge" target="_blank" rel="noopener dofollow">TheSaaSDir</a>
+                {" · "}
+                <a href="https://indielineup.com/product/festival-with-friends?ref=badge" target="_blank" rel="noopener dofollow">IndieLineup</a>
+                {" · "}
+                <a href="https://saaslineup.com/product/festival-with-friends?ref=badge" target="_blank" rel="noopener dofollow">SaaSLineup</a>
+                {" · "}
+                <a href="https://themicrosaasdir.com/product/festival-with-friends?ref=badge" target="_blank" rel="noopener dofollow">TheMicroSaaSDir</a>
+                {" · "}
+                <a href="https://vibecodinglist.com/projects/festival-with-friends?utm_source=vcl_badge&utm_medium=builder_site&utm_campaign=listed_badge&utm_content=festival-with-friends" target="_blank" rel="noopener">VibeCodingList</a>
               </p>
             </div>
             <nav aria-label="Footer">

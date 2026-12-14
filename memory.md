@@ -106,4 +106,4 @@
 ## 目录外链与回链校验经验（2026-12-14）
 
 - `apps/web/response-security.ts` 实行严格 CSP（`img-src 'self'`），且 `tests/e2e/publication.spec.ts` 断言页面加载零外域请求（`outsideRequests === []`）。站内添加目录回链应优先采用页脚纯 HTML `<a href="..." target="_blank" rel="noopener">` 文字链接，避免引入第三方外链 `<img>` 徽章破坏 CSP、测试或 PageSpeed 100/100。
-- 实测不同高 DR 免费目录的校验差异：**Twelve Tools (DR 85)** 接受纯文字 `<a>` 回链并即时验证上线；**Neeed (DR 76)** 免费提交即刻上线（初始 `nofollow`），但升级 `dofollow` 的 `Verify Badge` 严格要求完整 `<img>` 徽章片段；**TheSaaSDir (DR 73)** 仅靠自动爬虫约每 3 天复检；**Fazier (DR 86)** 硬性要求 Ahrefs DR > 0，须待站点脱离 DR 0 后再提交。
+- 实测不同高 DR 免费目录的校验差异：**Twelve Tools (DR 85)** 与 **VibeCodingList** 均接受纯文字 `<a>` 回链并即时验过（VibeCodingList 直接解锁 1 个工作日优先审核与 `dofollow`）；**Neeed (DR 76)** 免费提交即刻上线（初始 `nofollow`），但升级 `dofollow` 的 `Verify Badge` 严格要求完整 `<img>` 徽章片段；**TheSaaSDir / IndieLineup / SaaSLineup / TheMicroSaaSDir** 为同套目录系统，均需 `rel="noopener dofollow"` 且由爬虫每 ≤3 天自动复检；**Fazier (DR 86)** 硬性要求 Ahrefs DR > 0，须待站点脱离 DR 0 后再提交；**Smol Launch** 免费档强制要求 5 次社区 upvote 且排队较长。

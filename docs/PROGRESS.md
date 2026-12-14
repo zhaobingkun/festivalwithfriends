@@ -1,5 +1,22 @@
 # 开发进度与沟通记录
 
+## 2026-12-14 第二批免费目录外链提交、页脚回链补齐与 VibeCodingList 验过
+
+- 继续推进第二批 6 个免费目录（全程零付费，未绕过任何访问控制或代点第三方投票）：
+  1. **VibeCodingList**：**已免费提交并通过纯文字回链验证**（`https://vibecodinglist.com/projects/festival-with-friends`），实测不放外部 `<img>` 即通过 `Verify Featured badge`（`1 of 1 verified`），已解锁 **1 个工作日优先审核**、社区反馈与审核后公开页 `dofollow` 外链。
+  2. **IndieLineup**：**已免费提交**（目标页 `https://indielineup.com/product/festival-with-friends/`，待平台每 ≤3 天爬虫回检，截止 2027-01-04）。
+  3. **SaaSLineup**：**已免费提交**（目标页 `https://saaslineup.com/product/festival-with-friends/`，待平台每 ≤3 天爬虫回检，截止 2027-01-04）。
+  4. **TheMicroSaaSDir**：**已免费提交**（目标页 `https://themicrosaasdir.com/product/festival-with-friends/`，待平台每 ≤3 天爬虫回检，截止 2027-01-04）。
+  5. **Smol Launch**：已保存 Step 1 产品草稿（`festival-with-friends`），Step 2 要求账号本周给 5 个其他产品点真实 upvote 且免费队列已排至 2027-04-12（850 个排队），留待用户按需手动点赞提交。
+  6. **LaunchIt**：跳过（`https://launchit.fast` 存在浏览器访问拦截，且免费排队 378 位至 2027 年 3 月）。
+- **页脚纯文字回链补齐与生产发布**：
+  - 在 `apps/web/app/layout.tsx` 页脚 `Featured on` 行追加 IndieLineup、SaaSLineup、TheMicroSaaSDir（`rel="noopener dofollow"`，同步补齐 TheSaaSDir 的 `dofollow` 标记）与 VibeCodingList（`rel="noopener"`），维持零外部图片与严格 CSP。
+  - 验证通过：`pnpm lint`、`pnpm typecheck`、`pnpm build`、`tests/e2e/publication.spec.ts`（3/3，含 `outsideRequests === []` 与多视口零溢出）。
+  - 经用户确认后执行 `scripts/deploy-production.mjs --apply` 部署生产：
+    - `festival-api` 版本：`b9bc7949-ed7c-4b20-8ad7-a26c9a8af010`
+    - `festival-web` 版本：`3497a87e-9593-4459-b628-9b6b52ad38cf`
+  - 实测线上 `https://festivalwithfriends.com/` 原始 HTML 已包含全部 7 条纯文字回链。
+
 ## 2026-12-14 首批高 DR 免费目录外链提交、页脚回链上线与验证
 
 - 排查用户反馈的 Ahrefs DR 仍为 0 问题：现有外链多为低质 `.xyz`/`.top` 垃圾目录（单页 800+ 导出链接），权重几乎为 0 且有垃圾外链风险；转而聚焦高 DR 免费产品目录获取干净初始权重。
